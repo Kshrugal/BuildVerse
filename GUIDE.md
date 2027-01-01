@@ -28,3 +28,5 @@ The installed runtime is inside the ignored engines directory. For a new checkou
 The upstream Fribbels MIT license is in engines/fribbels/LICENSE.md. The local Go adapter in seeded.go uses the upstream gcsim library under its [AGPL license](https://github.com/genshinsim/gcsim/blob/f5fcd806d62a716db6ea22f5fe4c5b8bdfa7e451/LICENSE). The installed engine source trees and dependencies are local and are not bundled for redistribution.
 
 Rarity compares unedited, fully equipped public builds in this browser. Each peer UID contributes once per character. Character and weapon levels, weapon, refinement, talents and unlocks must match. Simulations use the same default setup within each group. The estimate uses the fraction below the target plus half the tied fraction, then interpolates the corresponding quantile in the other group. Results require 100 scored peers and at least five observations on each side. These are minimum display rules, not a guarantee of accuracy. Local showcases are self-selected. Equal rarity in this sample does not imply equal farming time or global rarity.
+
+Run all local checks after setup with `bash check.sh`.

@@ -1,6 +1,5 @@
 # BuildVerse
 
-[![Checks](https://github.com/Kshrugal/BuildVerse/actions/workflows/checks.yml/badge.svg)](https://github.com/Kshrugal/BuildVerse/actions/workflows/checks.yml)
 
 Compare **Honkai: Star Rail** and **Genshin Impact** builds side by side. Import public UIDs, try different teams and weapons, then share a comparison card with friends.
 
