@@ -137,6 +137,15 @@ def gi(c,raw,choice,edit=None):
                         raise Unsupported('gcsim could not apply all requested equipment. Check your team.')
             element=dict(Fire='pyro',Water='hydro',Electric='electro',Ice='cryo',Rock='geo',Wind='anemo',Grass='dendro').get(roster[name]['element'],'phys')
             bench=benchmark.evaluate(name,lines,element,run,a)
+            reason=None
+            if edit.get('actions'):
+                reason='Custom rotation · preview only. Select a preset for a ranked benchmark.'
+            elif preset_cons(data)>a['build'].get('cons',0):
+                reason='Rotation assumes a higher constellation. Choose a compatible preset.'
+            elif len(c['gear'])<5:
+                reason='Equip all five artifacts to rank this build.'
+            if reason:bench['unranked']=reason
+            benchmark.guard(bench,reason)
             return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options)
         except (Unsupported,subprocess.TimeoutExpired,StopIteration,KeyError) as err:
             if edit or choice or index>=2:
@@ -203,4 +212,4 @@ def starrail(raw,choice,edit=None):
         raise Unsupported('No usable Fribbels DPS setup for this build or team.')
     out=json.loads(p.stdout.strip().splitlines()[-1])
     if out['ratio'] is None or out['score'] is None:raise Unsupported('No finite DPS benchmark.')
-    return out
+    return benchmark.guard(out)

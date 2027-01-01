@@ -71,6 +71,24 @@ def stats_line(name,main,pieces,perfect):
         values[k]+=n*(high if perfect else low)[k]
     return name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in values.items())+';\n'
 
+def auto_weights(weights):
+    labels={'atk%':'ATK%','def%':'DEF%','hp%':'HP%','em':'Elemental Mastery',
+            'er':'Energy Recharge','cr':'CRIT Rate','cd':'CRIT DMG'}
+    peak=max(weights.get(k,0) for k in labels)
+    if peak<=0:return {}
+    return {label:round(4*weights.get(k,0)/peak)/4 for k,label in labels.items()}
+
+def guard(result,reason=None):
+    score=result.get('score')
+    if score is None:return result
+    if score<0:reason=reason or 'Below the main-stat baseline. Check artifact levels, sets and main stats.'
+    if score>200:reason=reason or 'Above the estimated ceiling. Reference search inconclusive.'
+    if reason:
+        result.pop('score')
+        result.pop('grade',None)
+        result['unranked']=reason
+    return result
+
 def evaluate(name,lines,element,run,actual):
     sets='\n'.join(x for x in lines if re.search(r'\badd\s+set',x))+'\n'
     main=main_choices('\n'.join(lines),element)
@@ -111,7 +129,7 @@ def evaluate(name,lines,element,run,actual):
     b=run(normal,1000,3)
     c=run(perfect,1000,4)
     anchors=[x['damage'] for x in [z,b,c]]
-    result=dict(reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
+    result=dict(autoWeights=auto_weights(weights),reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
         mains=main,allocations=[p1,p2],ratio=100*actual['damage']/b['damage'])
     def var(x):return x['sd']**2/x['n']
     if any(y['damage']-x['damage']<=1.96*math.sqrt(var(x)+var(y)) for x,y in ((z,b),(b,c))):
@@ -123,4 +141,11 @@ def evaluate(name,lines,element,run,actual):
     margin=196*math.sqrt(var(actual)+(1-t)**2*var(l)+t*t*var(h))/span
     if score>200+margin:
         return dict(result,unranked='This build beats the estimated ceiling. The reference search is inconclusive.')
-    return dict(result,score=score,grade=grade(score),margin=margin)
+    reason=None
+    warnings=sorted({k for x in (actual,z,b,c) for k,v in (x.get('warnings') or {}).items() if v})
+    result['warnings']=warnings
+    if set(warnings)-{'swap_cd','skill_cd','dash_cd','burst_cd'}:
+        reason='Rotation warnings. Review the simulation details or switch presets.'
+    elif margin>10:
+        reason='Sampling uncertainty exceeds 10 points. Try another rotation.'
+    return guard(dict(result,score=score,grade=grade(score),margin=margin),reason)

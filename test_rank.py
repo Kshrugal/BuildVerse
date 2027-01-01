@@ -12,6 +12,23 @@ def good():
     return data
 
 class RankTests(unittest.TestCase):
+    def test_guard(self):
+        for score in [-11.2,201]:
+            result=bm.guard(dict(score=score,grade='F'))
+            self.assertNotIn('score',result)
+            self.assertNotIn('grade',result)
+            self.assertIn('unranked',result)
+        self.assertNotIn('score',bm.guard(dict(score=126.8),'preview'))
+        self.assertEqual(bm.guard(dict(score=0))['score'],0)
+
+    def test_auto(self):
+        weights=bm.auto_weights({'def%':.12,'cr':.06,'atk%':0})
+        self.assertEqual((weights['DEF%'],weights['CRIT Rate'],weights['ATK%']),(1,.5,0))
+        self.assertEqual(bm.auto_weights({}),{})
+        known=json.loads((combat.root/'hsr-weights.json').read_text())
+        self.assertGreater(len(known),100)
+        self.assertNotEqual(known['1001'],known['1014'])
+
     def test_tiers(self):
         for threshold,letter in [(95,'S+'),(100,'SS'),(130,'WTF'),(140,'WTF+'),(150,'AEON')]:
             self.assertEqual(bm.grade(threshold),letter)

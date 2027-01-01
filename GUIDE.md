@@ -12,6 +12,13 @@ Changing the Genshin lineup switches to a 90-second custom script. Review the pr
 
 ## Reading the results
 
+The benchmark measures progress between three damage values for one character. For example, with a 10,000 DPS baseline and a 20,000 DPS reference, 15,000 DPS earns 50 benchmark points and deals 75% of reference damage. A low personal DPS can score highly in a rotation that gives that character little field time.
+
+The board withholds grades outside the reference range. Custom Genshin scripts, incomplete artifact sets, insufficient constellations, non-cooldown simulation warnings and sampling margins above 10 points also prevent ranking. The margin cutoff is a display rule. Cooldown warnings are flagged separately. Rarity excludes all warnings.
+
+**Auto** uses the pinned Fribbels stat weights for Star Rail. Genshin probes the reference build with six maximum rolls of each percentage stat or Elemental Mastery. Positive personal DPS gains are divided by the largest gain and rounded to quarters. This estimates offensive value for the selected rotation and can miss energy breakpoints, healing, shields or team utility. Manual choices stay active until you select Auto. Substat weights only affect gear scores.
+
+
 Both games use the [Fribbels grade table](https://github.com/fribbels/hsr-optimizer/blob/56c2d970d4a260047a5aa11bc257174734efb879/src/lib/scoring/dpsScore.ts) and piecewise linear interpolation. The baseline, benchmark and upper reference correspond to 0%, 100% and 200%. Below 40% the upstream table has no letter. The comparison sorts by this score. Substat mode is separate.
 
 - Star Rail runs the [Fribbels engine](https://github.com/fribbels/hsr-optimizer/tree/56c2d970d4a260047a5aa11bc257174734efb879). All accounts start with the engine default team.

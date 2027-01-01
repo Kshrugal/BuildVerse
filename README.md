@@ -19,7 +19,7 @@ Keep Terminal open while playing with builds. Press Control+C there to stop the 
 
 ## What the scores mean
 
-[Fribbels](https://github.com/fribbels/hsr-optimizer) powers Star Rail benchmarks. Genshin estimates use [gcsim](https://github.com/genshinsim/gcsim). Matching percentages don’t guarantee equal farming difficulty. **Rarity** estimates relative standing when enough comparable profiles are saved.
+[Fribbels](https://github.com/fribbels/hsr-optimizer) powers Star Rail benchmarks. Genshin estimates use [gcsim](https://github.com/genshinsim/gcsim). Auto weights use Fribbels character data or simulated Genshin stat gains. Each comparison shows personal damage alongside its own reference. Custom Genshin scripts are unranked previews. Matching percentages don’t guarantee equal farming difficulty. **Rarity** estimates relative standing when enough comparable profiles are saved.
 
 UID lookup uses public showcases through Enka and Mihomo. For more characters, import a GOOD or Fribbels export. Builds stay on your Mac.
 

@@ -35,8 +35,12 @@ function simView(b,compact=false){
  const s=result(b),hsr=b.p.game==='hsr'
  if(!s)return '<div class="loading">'+(hsr?'Running Fribbels':'Searching artifact builds with gcsim')+'…</div>'
  if(s.error)return '<p class="error">'+esc(s.error)+'</p>'+(compact?'':simPicker(s)+'<button class="detailsBtn" data-edit>Team setup</button><button class="detailsBtn" data-reset>Restore preset</button>')
- const score=s.score==null?'Unranked':fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)
- if(compact)return `<h2 class="gold">${score}</h2><div>${hsr?'Combo DMG · '+short(s.damage):'Personal DPS · '+num(s.actual.damage)}</div><p>${hsr?'Fribbels · '+short(s.benchmark)+' reference':s.unranked||'gcsim · ±'+s.margin.toFixed(2)+' pp'}</p><small>${s.team.map(t=>esc(t.name||gameData.gi.units[t]?.name||pretty(t))).join(' · ')}</small><button data-breakdown="${b.key}">Simulation details</button>`
+ const score=s.score==null?(s.unranked?.startsWith('Below')?'Below baseline':'Unranked'):fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)
+ if(compact)return `<h2 class="gold">${score}</h2><div>${hsr?'Combo DMG · '+short(s.damage):'Personal DPS · '+num(s.actual.damage)}</div>
+ <div>100% reference · ${hsr?short(s.benchmark):num(s.benchmark)+' DPS'}</div>
+ <small>0% baseline · ${hsr?short(s.baseline):num(s.baseline)+' DPS'}</small>
+ <p>${fmt(s.ratio)}% of reference damage${hsr?'':'<br>Team DPS · '+num(s.actual.teamDamage)}</p>
+ ${s.unranked?'<p class="warn">'+esc(s.unranked)+'</p>':hsr?'':'<small>gcsim estimate ±'+s.margin.toFixed(2)+' pts</small><br>'+ (s.warnings?.length?'<small class=warn>Cooldown warnings · see details</small><br>':'')}<small>${s.team.map(t=>esc(t.name||gameData.gi.units[t]?.name||pretty(t))).join(' · ')}</small><button data-breakdown="${b.key}">Simulation details</button>`
  const team=hsr?s.team.map(t=>`<div class="member" title="${esc(t.name+' · '+t.cone)}"><img src="/game/icon/avatar/${t.characterId}.webp" alt="${esc(t.name)}"><small>E${t.characterEidolon}</small><img class="cone" src="/game/icon/light_cone/${t.lightCone}.webp" alt="${esc(t.cone)}"><small>S${t.lightConeSuperimposition}</small></div>`).join(''):s.team.map((k,i)=>{
  const m=s.actual.members.find(m=>m.unit===k),w=gameData.gi.weapons[m?.weapon]
  return `<div class="member" title="${esc((gameData.gi.units[k]?.name||k)+' · '+(w?.name||m?.weapon))}">${img(s.icons[i])}<small>C${m?.rank??0}</small>${w?img(w.icon.slice(5),'cone'):''}<small>R${m?.refine??1}</small></div>`
@@ -44,7 +48,8 @@ function simView(b,compact=false){
  const stats=hsr?Object.entries(s.stats).map(([k,v])=>line([k+' ↑',k==='ATK'?Math.floor(v):k==='SPD'?fmt(v):fmt(100*v)+'%'])).join(''):[['Team DPS',num(s.actual.teamDamage)],['Reference DPS',num(s.reference.damage)],['Duration',fmt(s.actual.duration)+'s'],['Trials',num(s.actual.n)],['95% margin',s.margin==null?'—':'±'+s.margin.toFixed(2)+' pp']].map(x=>line(x)).join('')
  return `${line(hsr?['Combo DMG',short(s.damage)]:['Personal DPS',num(s.actual.damage)])}
  <button class="bigscore" data-breakdown="${b.key}">${score}<br>DPS Benchmark</button>
- ${!hsr&&s.unranked?'<p class="error">'+esc(s.unranked)+'</p>':''}
+ <small>${fmt(s.ratio)}% of reference damage</small>
+ ${s.unranked?'<p class="error">'+esc(s.unranked)+'</p>':''}
  <div class="party ${b.p.game}">${team}</div>${state.edits?.[b.key]?.actions?'<small>Custom rotation · 90s</small>':''}${simPicker(s)}<button class="editTeam" data-edit>${state.edits?.[b.key]?'Edit custom team':'Edit team & gear'}</button>
  ${!hsr&&!state.edits?.[b.key]?.actions&&s.presetCons>+loadout(b).rank.slice(1)?'<p class="error">Rotation written for C'+s.presetCons+'. Check that your character can perform it.</p>':''}<div class="combat">Combat Stats</div>${stats}<button class="detailsBtn" data-breakdown="${b.key}">Simulation details</button>`
 }
@@ -55,7 +60,7 @@ function breakdown(key){
  const table=items=>items.map(([k,v])=>line([k,num(v)])).join('')
  modal(`<h2>${esc(b.c.name)} · ${hsr?'Fribbels':'gcsim'}</h2>
  <h3 class="gold">${s.score==null?'Unranked':fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)}</h3><p>${fmt(s.ratio)}% of reference damage · ${esc(loadout(b).name)}</p>${table(rows)}
- ${hsr?`<p>Fribbels places this build at ${fmt(s.score)}% on its scale from baseline through benchmark to perfection. It evaluates a fixed combo with max level and traces. Combo damage is not a per-second value.</p>
+ ${hsr?`<p>Fribbels compares this build with three anchors on its scale from baseline through benchmark to perfection. It evaluates a fixed combo with max level and traces. Combo damage is not a per-second value.</p>
  ${s.team.map(t=>'<p>'+esc(t.name+' E'+t.characterEidolon+' · '+t.cone+' S'+t.lightConeSuperimposition)+'</p>').join('')}`:
  `<p>Mean personal DPS over ${s.actual.n} trials per build. ${s.unranked||'Approximate 95% sampling margin ±'+s.margin.toFixed(2)+' score points.'} Search and modeling uncertainty are additional.</p>
  ${[s.actual,s.zero,s.reference,s.ceiling].some(a=>Object.keys(a.warnings||{}).length)?'<p class="warn">gcsim reported rotation warnings. Check the configurations below before comparing scores.</p>':''}
