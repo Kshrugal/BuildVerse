@@ -1,0 +1,30 @@
+# BuildVerse
+
+Open **Start BuildVerse.command** on this Mac and visit [the local showcase](http://127.0.0.1:8765/). Select a game and import a public UID. Choose a character and team, then select **+ Compare**. Repeat for friends. **Simulation details** shows exactly what the app evaluated. The comparison image omits UIDs but includes nicknames.
+
+## Roster and team editing
+
+UID lookup is limited to publicly showcased characters. Changing a showcase and refreshing keeps previously seen characters as dated snapshots. **Import file** merges equipped character builds from a Fribbels optimizer save or Genshin GOOD export under the UID in the form. Matching IDs are replaced. Unequipped inventory, unsupported characters and unrecognized items are excluded. Files without a full stat sheet show the available gear and simulation output. The local profile cache is stored under `.cache` and selection and team settings in browser storage. **Remove** clears that profile and its saved teams on this Mac.
+
+**Edit team & gear** lists known items first. **Use account builds** loads matching teammates and leaves unavailable ones at their preset settings. Star Rail follows Fribbels' max-level, trace, teammate and relic assumptions, including its fixed attack sequence. Genshin uses account artifacts and talents for loaded teammates. A replacement teammate without an imported build uses a sample gear setup from the rotation library. The character and weapon selectors are limited to catalog entries and matching paths or weapon classes. Use **Restore preset** to undo simulation changes. No edits are sent to a game account.
+
+Changing the Genshin lineup switches to a 90-second custom script. Review the proposed actions before simulating. Slots 1–4 follow the editor order. Separate actions with commas and turns with semicolons. For example, `2 skill, burst; 3 skill; 4 skill, burst; 1 skill, attack:4, burst`. A preset can contain more sophisticated game-specific conditions. Inspect the actual gcsim input and warnings under **Simulation details**.
+
+## Reading the results
+
+Both games use the [Fribbels grade table](https://github.com/fribbels/hsr-optimizer/blob/56c2d970d4a260047a5aa11bc257174734efb879/src/lib/scoring/dpsScore.ts) and piecewise linear interpolation. The baseline, benchmark and upper reference correspond to 0%, 100% and 200%. Below 40% the upstream table has no letter. The comparison sorts by this score. Substat mode is separate.
+
+- Star Rail runs the [Fribbels engine](https://github.com/fribbels/hsr-optimizer/tree/56c2d970d4a260047a5aa11bc257174734efb879). All accounts start with the engine default team.
+- Genshin runs [gcsim](https://github.com/genshinsim/gcsim/tree/f5fcd806d62a716db6ea22f5fe4c5b8bdfa7e451) on your equipment and three reference builds. Selected level, talents, constellation, weapon, teammates and rotation are held constant. The reference set comes from the selected test rotation. Main stats are inferred from its artifact stats and alternative mains are sampled. Custom rotations without a preset use the equipped set as a starting point. The baseline has no substats. The middle reference uses 40 minimum rolls with two starts per stat across five pieces, four upgrades per piece and diminishing returns above 10 rolls minus two per matching main. The upper estimate uses 45 maximum rolls with five upgrades per piece. Both enforce four distinct starting stats and exclude the main stat on every artifact.
+- The search probes stats and compares candidates at 96 iterations. Final runs use 1,000 trials each with separate reproducible seed sequences. The displayed approximate 95% margin comes from the independent mean DPS estimates and excludes search and model uncertainty. Indistinguishable or reversed anchors and results materially exceeding the estimated ceiling are unranked. Warnings about energy and action availability can indicate a poor rotation. Genshin estimates are a BuildVerse adaptation. Search is not exhaustive and grade parity does not establish equal farming difficulty or population percentiles.
+- Artwork is from official game assets distributed via Fribbels, StarRailRes and Enka. No AI-generated game art is used. BuildVerse is an unofficial fan tool.
+
+## Maintenance
+
+Python 3 and curl are required. The server listens on loopback only. UID imports go to Mihomo or Enka. Imported profiles stay local. Use **Refresh** to pick up changes after provider caching. Results are computed locally and cached in memory.
+
+The installed runtime is inside the ignored engines directory. For a new checkout on Apple Silicon, run `bash setup-engines.sh` with git and internet access. The script fetches the pinned repositories, checks the Node and gcsim release hashes, installs locked dependencies and builds the TypeScript adapter. To rebuild just the adapter, use `sh build-engine.sh`. Rebuild the gcsim adapter with `bash build-seeded.sh`. Run `python3 -m unittest test_rank test_combat` and `engines/bin/node test.js` for the offline checks. Public example character fixtures contain no account identifiers.
+
+The upstream Fribbels MIT license is in engines/fribbels/LICENSE.md. The local Go adapter in seeded.go uses the upstream gcsim library under its [AGPL license](https://github.com/genshinsim/gcsim/blob/f5fcd806d62a716db6ea22f5fe4c5b8bdfa7e451/LICENSE). The installed engine source trees and dependencies are local and are not bundled for redistribution.
+
+Rarity compares unedited, fully equipped public builds in this browser. Each peer UID contributes once per character. Character and weapon levels, weapon, refinement, talents and unlocks must match. Simulations use the same default setup within each group. The estimate uses the fraction below the target plus half the tied fraction, then interpolates the corresponding quantile in the other group. Results require 100 scored peers and at least five observations on each side. These are minimum display rules, not a guarantee of accuracy. Local showcases are self-selected. Equal rarity in this sample does not imply equal farming time or global rarity.

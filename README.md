@@ -1,0 +1,27 @@
+# BuildVerse
+
+[![Checks](https://github.com/Kshrugal/BuildVerse/actions/workflows/checks.yml/badge.svg)](https://github.com/Kshrugal/BuildVerse/actions/workflows/checks.yml)
+
+Compare **Honkai: Star Rail** and **Genshin Impact** builds side by side. Import public UIDs, try different teams and weapons, then share a comparison card with friends.
+
+**[Download for Apple Silicon Mac](https://github.com/Kshrugal/BuildVerse/releases/latest/download/BuildVerse-Mac.zip)** · [Detailed guide](GUIDE.md)
+
+![Star Rail character showcase with relic scores and combat stats](docs/showcase.png)
+
+## Get started
+
+1. Unzip the download. You’ll need Python 3, Git and an internet connection.
+2. Open **Start BuildVerse.command**. First launch downloads and builds the simulation engines. Allow several minutes and a few GB of disk space.
+3. Choose a game, enter a UID and select **Import UID**. Pick a character and click **+ Compare**. Repeat for your friend, then open **Compare**.
+
+Keep Terminal open while playing with builds. Press Control+C there to stop the server.
+
+![Comparing Star Rail relics and Genshin artifacts](docs/comparison.png)
+
+## What the scores mean
+
+[Fribbels](https://github.com/fribbels/hsr-optimizer) powers Star Rail benchmarks. Genshin estimates use [gcsim](https://github.com/genshinsim/gcsim). Matching percentages don’t guarantee equal farming difficulty. **Rarity** estimates relative standing when enough comparable profiles are saved.
+
+UID lookup uses public showcases through Enka and Mihomo. For more characters, import a GOOD or Fribbels export. Builds stay on your Mac.
+
+Unofficial fan project. Game art and trademarks belong to their respective owners.
