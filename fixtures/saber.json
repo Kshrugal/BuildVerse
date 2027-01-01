@@ -1,0 +1,401 @@
+{
+  "id": "1014",
+  "rank": 6,
+  "enhanced": false,
+  "relics": [
+    {
+      "id": "61221",
+      "name": "Scholar's Silver-Rimmed Monocle",
+      "type": 1,
+      "set_id": "122",
+      "set_name": "Scholar Lost in Erudition",
+      "rarity": 5,
+      "level": 15,
+      "icon": "icon/relic/122_0.png",
+      "main_affix": {
+        "type": "HPDelta",
+        "field": "hp",
+        "name": "HP",
+        "icon": "icon/property/IconMaxHP.png",
+        "value": 705.5999999999999,
+        "display": "705",
+        "percent": false
+      },
+      "sub_affix": [
+        {
+          "type": "AttackAddedRatio",
+          "field": "atk",
+          "name": "ATK",
+          "icon": "icon/property/IconAttack.png",
+          "value": 0.043200002599999995,
+          "display": "4.3%",
+          "percent": true,
+          "count": 1,
+          "step": 2
+        },
+        {
+          "type": "CriticalChanceBase",
+          "field": "crit_rate",
+          "name": "CRIT Rate",
+          "icon": "icon/property/IconCriticalChance.png",
+          "value": 0.0842400004,
+          "display": "8.4%",
+          "percent": true,
+          "count": 3,
+          "step": 2
+        },
+        {
+          "type": "CriticalDamageBase",
+          "field": "crit_dmg",
+          "name": "CRIT DMG",
+          "icon": "icon/property/IconCriticalDamage.png",
+          "value": 0.18144000159999998,
+          "display": "18.1%",
+          "percent": true,
+          "count": 3,
+          "step": 4
+        },
+        {
+          "type": "BreakDamageAddedRatioBase",
+          "field": "break_dmg",
+          "name": "Break Effect",
+          "icon": "icon/property/IconBreakUp.png",
+          "value": 0.058320000399999995,
+          "display": "5.8%",
+          "percent": true,
+          "count": 1,
+          "step": 1
+        }
+      ]
+    },
+    {
+      "id": "61222",
+      "name": "Scholar's Auxiliary Knuckle",
+      "type": 2,
+      "set_id": "122",
+      "set_name": "Scholar Lost in Erudition",
+      "rarity": 5,
+      "level": 15,
+      "icon": "icon/relic/122_1.png",
+      "main_affix": {
+        "type": "AttackDelta",
+        "field": "atk",
+        "name": "ATK",
+        "icon": "icon/property/IconAttack.png",
+        "value": 352.79999999999995,
+        "display": "352",
+        "percent": false
+      },
+      "sub_affix": [
+        {
+          "type": "HPDelta",
+          "field": "hp",
+          "name": "HP",
+          "icon": "icon/property/IconMaxHP.png",
+          "value": 38.103795000000005,
+          "display": "38",
+          "percent": false,
+          "count": 1,
+          "step": 1
+        },
+        {
+          "type": "SpeedDelta",
+          "field": "spd",
+          "name": "SPD",
+          "icon": "icon/property/IconSpeed.png",
+          "value": 7.2,
+          "display": "7",
+          "percent": false,
+          "count": 3,
+          "step": 4
+        },
+        {
+          "type": "CriticalChanceBase",
+          "field": "crit_rate",
+          "name": "CRIT Rate",
+          "icon": "icon/property/IconCriticalChance.png",
+          "value": 0.1231200012,
+          "display": "12.3%",
+          "percent": true,
+          "count": 4,
+          "step": 6
+        },
+        {
+          "type": "CriticalDamageBase",
+          "field": "crit_dmg",
+          "name": "CRIT DMG",
+          "icon": "icon/property/IconCriticalDamage.png",
+          "value": 0.058320000399999995,
+          "display": "5.8%",
+          "percent": true,
+          "count": 1,
+          "step": 1
+        }
+      ]
+    },
+    {
+      "id": "61223",
+      "name": "Scholar's Tweed Jacket",
+      "type": 3,
+      "set_id": "122",
+      "set_name": "Scholar Lost in Erudition",
+      "rarity": 5,
+      "level": 15,
+      "icon": "icon/relic/122_2.png",
+      "main_affix": {
+        "type": "CriticalDamageBase",
+        "field": "crit_dmg",
+        "name": "CRIT DMG",
+        "icon": "icon/property/IconCriticalDamage.png",
+        "value": 0.648,
+        "display": "64.8%",
+        "percent": true
+      },
+      "sub_affix": [
+        {
+          "type": "AttackAddedRatio",
+          "field": "atk",
+          "name": "ATK",
+          "icon": "icon/property/IconAttack.png",
+          "value": 0.034560002,
+          "display": "3.4%",
+          "percent": true,
+          "count": 1,
+          "step": 0
+        },
+        {
+          "type": "DefenceAddedRatio",
+          "field": "def",
+          "name": "DEF",
+          "icon": "icon/property/IconDefence.png",
+          "value": 0.19440000000000002,
+          "display": "19.4%",
+          "percent": true,
+          "count": 4,
+          "step": 4
+        },
+        {
+          "type": "SpeedDelta",
+          "field": "spd",
+          "name": "SPD",
+          "icon": "icon/property/IconSpeed.png",
+          "value": 2.0,
+          "display": "2",
+          "percent": false,
+          "count": 1,
+          "step": 0
+        },
+        {
+          "type": "CriticalChanceBase",
+          "field": "crit_rate",
+          "name": "CRIT Rate",
+          "icon": "icon/property/IconCriticalChance.png",
+          "value": 0.08100000019999999,
+          "display": "8.1%",
+          "percent": true,
+          "count": 3,
+          "step": 1
+        }
+      ]
+    },
+    {
+      "id": "61224",
+      "name": "Scholar's Felt Snowboots",
+      "type": 4,
+      "set_id": "122",
+      "set_name": "Scholar Lost in Erudition",
+      "rarity": 5,
+      "level": 15,
+      "icon": "icon/relic/122_3.png",
+      "main_affix": {
+        "type": "SpeedDelta",
+        "field": "spd",
+        "name": "SPD",
+        "icon": "icon/property/IconSpeed.png",
+        "value": 25.032,
+        "display": "25",
+        "percent": false
+      },
+      "sub_affix": [
+        {
+          "type": "AttackDelta",
+          "field": "atk",
+          "name": "ATK",
+          "icon": "icon/property/IconAttack.png",
+          "value": 16.935019,
+          "display": "16",
+          "percent": false,
+          "count": 1,
+          "step": 0
+        },
+        {
+          "type": "AttackAddedRatio",
+          "field": "atk",
+          "name": "ATK",
+          "icon": "icon/property/IconAttack.png",
+          "value": 0.0820800049,
+          "display": "8.2%",
+          "percent": true,
+          "count": 2,
+          "step": 3
+        },
+        {
+          "type": "CriticalChanceBase",
+          "field": "crit_rate",
+          "name": "CRIT Rate",
+          "icon": "icon/property/IconCriticalChance.png",
+          "value": 0.02592,
+          "display": "2.5%",
+          "percent": true,
+          "count": 1,
+          "step": 0
+        },
+        {
+          "type": "CriticalDamageBase",
+          "field": "crit_dmg",
+          "name": "CRIT DMG",
+          "icon": "icon/property/IconCriticalDamage.png",
+          "value": 0.23328000159999998,
+          "display": "23.3%",
+          "percent": true,
+          "count": 4,
+          "step": 4
+        }
+      ]
+    },
+    {
+      "id": "63065",
+      "name": "Salsotto's Moving City",
+      "type": 5,
+      "set_id": "306",
+      "set_name": "Inert Salsotto",
+      "rarity": 5,
+      "level": 15,
+      "icon": "icon/relic/306_0.png",
+      "main_affix": {
+        "type": "WindAddedRatio",
+        "field": "wind_dmg",
+        "name": "Wind DMG Boost",
+        "icon": "icon/property/IconWindAddedRatio.png",
+        "value": 0.388803015,
+        "display": "38.8%",
+        "percent": true
+      },
+      "sub_affix": [
+        {
+          "type": "AttackDelta",
+          "field": "atk",
+          "name": "ATK",
+          "icon": "icon/property/IconAttack.png",
+          "value": 19.051896,
+          "display": "19",
+          "percent": false,
+          "count": 1,
+          "step": 1
+        },
+        {
+          "type": "DefenceDelta",
+          "field": "def",
+          "name": "DEF",
+          "icon": "icon/property/IconDefence.png",
+          "value": 21.168773,
+          "display": "21",
+          "percent": false,
+          "count": 1,
+          "step": 2
+        },
+        {
+          "type": "CriticalChanceBase",
+          "field": "crit_rate",
+          "name": "CRIT Rate",
+          "icon": "icon/property/IconCriticalChance.png",
+          "value": 0.0550800002,
+          "display": "5.5%",
+          "percent": true,
+          "count": 2,
+          "step": 1
+        },
+        {
+          "type": "CriticalDamageBase",
+          "field": "crit_dmg",
+          "name": "CRIT DMG",
+          "icon": "icon/property/IconCriticalDamage.png",
+          "value": 0.2980800024,
+          "display": "29.8%",
+          "percent": true,
+          "count": 5,
+          "step": 6
+        }
+      ]
+    },
+    {
+      "id": "63066",
+      "name": "Salsotto's Terminator Line",
+      "type": 6,
+      "set_id": "306",
+      "set_name": "Inert Salsotto",
+      "rarity": 5,
+      "level": 15,
+      "icon": "icon/relic/306_1.png",
+      "main_affix": {
+        "type": "AttackAddedRatio",
+        "field": "atk",
+        "name": "ATK",
+        "icon": "icon/property/IconAttack.png",
+        "value": 0.43200000000000005,
+        "display": "43.2%",
+        "percent": true
+      },
+      "sub_affix": [
+        {
+          "type": "AttackDelta",
+          "field": "atk",
+          "name": "ATK",
+          "icon": "icon/property/IconAttack.png",
+          "value": 40.220669,
+          "display": "40",
+          "percent": false,
+          "count": 2,
+          "step": 3
+        },
+        {
+          "type": "HPAddedRatio",
+          "field": "hp",
+          "name": "HP",
+          "icon": "icon/property/IconMaxHP.png",
+          "value": 0.043200002599999995,
+          "display": "4.3%",
+          "percent": true,
+          "count": 1,
+          "step": 2
+        },
+        {
+          "type": "CriticalChanceBase",
+          "field": "crit_rate",
+          "name": "CRIT Rate",
+          "icon": "icon/property/IconCriticalChance.png",
+          "value": 0.0874800006,
+          "display": "8.7%",
+          "percent": true,
+          "count": 3,
+          "step": 3
+        },
+        {
+          "type": "CriticalDamageBase",
+          "field": "crit_dmg",
+          "name": "CRIT DMG",
+          "icon": "icon/property/IconCriticalDamage.png",
+          "value": 0.1231200012,
+          "display": "12.3%",
+          "percent": true,
+          "count": 2,
+          "step": 3
+        }
+      ]
+    }
+  ],
+  "light_cone": {
+    "id": "23045",
+    "rank": 1
+  }
+}

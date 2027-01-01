@@ -1,0 +1,243 @@
+const $=id=>document.getElementById(id)
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const img=(src,cls='')=>src?'<img class="'+cls+'" alt="" src="/img/'+esc(src)+'" onerror="this.style.visibility=\'hidden\'">':''
+const games={hsr:'Star Rail',gi:'Genshin'}
+const slots={hsr:['Head','Hands','Body','Feet','Sphere','Rope'],gi:['Flower','Plume','Sands','Goblet','Circlet']}
+const presets={'ATK / CRIT':{'CRIT Rate':1,'CRIT DMG':1,'ATK%':.75},'HP / CRIT':{'CRIT Rate':1,'CRIT DMG':1,'HP%':.75},'DEF / CRIT':{'CRIT Rate':1,'CRIT DMG':1,'DEF%':.75},'CRIT only':{'CRIT Rate':1,'CRIT DMG':1}}
+let state=JSON.parse(localStorage.getItem('buildverse1')||'{"profiles":{},"selection":{},"pinned":[],"prefs":{}}')
+const {profiles,selection,prefs}=state
+for(const k in state.teams)if(state.teams[k]==='custom')delete state.teams[k]
+let comparing=false
+const save=()=>{try{localStorage.setItem('buildverse1',JSON.stringify(state))}catch{$('notice').textContent='Browser storage full. Changes will last for this tab only.'}}
+function build(key){
+ const [pid,i]=key.split(':')
+ const p=profiles[pid],c=p.chars.find(x=>x.id===i)
+ const pref=prefs[key]||{label:'ATK / CRIT',weights:presets['ATK / CRIT']}
+ return {p,c,key,pid,...pref,...summary(p.game,c,pref.weights)}
+}
+const current=()=>state.pid+':'+selection[state.pid]
+function activate(pid){
+ state.pid=pid
+ const p=profiles[pid]
+ $('game').value=p.game;$('uid').value=p.uid
+ comparing=false
+ $('notice').textContent=''
+ render()
+}
+async function load(e){
+ e?.preventDefault()
+ if($('load').disabled)return
+ const game=$('game').value,uid=$('uid').value,pid=game+uid
+ $('load').disabled=true;$('notice').textContent='Loading public showcase…'
+ try{
+ const response=await fetch('/api/'+game+'/'+uid)
+ if(!response.ok)throw Error('Could not load this UID. Check the game and UID, or retry when the profile service is available.')
+ const p=await response.json()
+ if(!p.chars.length)throw Error('No visible characters. Enable your public character showcase and character details in game.')
+ profiles[pid]=p
+ if(!p.chars.some(c=>c.id===selection[pid]))selection[pid]=p.chars[0].id
+ state.pinned=state.pinned.filter(k=>!k.startsWith(pid+':')||p.chars.some(c=>pid+':'+c.id===k))
+ activate(pid)
+ }catch(err){$('notice').textContent=err.message}
+ finally{$('load').disabled=false}
+}
+document.querySelector('form').onsubmit=load
+$('game').onchange=()=>{$('uid').value='';$('uid').focus()}
+function emblem(k){
+ const stat=k.replace(/ ↑$/,'').replace(/%$/,'')
+ const key={ATK:'Attack',HP:'MaxHP',DEF:'Defence',SPD:'Speed','CRIT Rate':'CriticalChance','CRIT DMG':'CriticalDamage','Break Effect':'BreakUp','Effect RES':'StatusResistance','Effect Hit Rate':'StatusProbability'}[stat]
+ if(key)return '<img class="statIcon" src="/game/icon/property/Icon'+key+'.webp" alt="">'
+
+ const paths=k.startsWith('HP')?'M12 21 3 12Q-1 3 7 3Q10 3 12 7Q14 3 17 3Q25 3 21 12Z':k.startsWith('DEF')?'M12 2 21 6V13Q19 19 12 22Q5 19 3 13V6Z':k.startsWith('ATK')?'M3 21 9 15M5 11 13 19M8 13 17 3 22 2 21 7 11 16Z':k.includes('CRIT')?'M12 1 14 9 22 5 16 12 23 15 15 15 12 23 10 16 2 19 8 12 2 8 10 9Z':k==='SPD'?'M2 18 13 3 12 10 21 7 13 21 14 14Z':'M12 2 22 12 12 22 2 12Z M12 8 16 12 12 16 8 12Z'
+ return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="'+paths+'"/></svg>'
+}
+function line([k,v,n,raw],cls=''){
+ if(k==='SPD'&&n&&raw!=null)v=fmt(raw)
+ return `<div class="line ${cls}">${emblem(k)}<span>${esc(k)}</span><i></i>${n>1?'<small>'+'›'.repeat(n-1)+'</small>':''}<b>${esc(v)}</b></div>`
+}
+const scoreText=n=>n==null?'—':fmt(n)+' ('+grade(n)+')'
+function gearCard(b,i){
+ const {p,c,scores}=b,r=c.gear[i],slot=slots[p.game][i]
+ if(!r)return '<div class="piece empty">'+slot+' · Unequipped</div>'
+ return `<div class="piece" title="${esc(slot+' · '+r[2]+' · '+r[5]+'★')}"><div class="piecehead">${img(r[0])}<span class="check">✓</span> +${r[1]}${img(c.icon,'mini')}</div>${line(r[3],'main')}<div class="subs">${r[4].map(s=>line(s)).join('')}</div>${line(['Score',scoreText(scores[i])],'score')}</div>`
+}
+function sets(c){
+ const sets=new Map()
+ for(const r of Object.values(c.gear))sets.set(r[2],[r[0],(sets.get(r[2])?.[1]||0)+1])
+ return [...sets].map(([k,[src,n]])=>`<div class="set">${img(src)}${esc(k)}<b>×${n}</b></div>`).join('')
+}
+function showcase(b){
+ const {p,c,key,total,label}=b,lead=mode==='dps'&&state.edits?.[key]?.members[0],w=loadout(b).weapon
+ 
+ return `<div class="roster">${p.chars.map((x,i)=>`<button class="avatar ${x===c?'selected':''}" data-char="${i}" aria-label="${esc(x.name)}" title="${esc(x.name)} · ${x.rank} · ${esc(x.weapon?.[1]||'Unequipped')}">${img(x.icon)}<small>${x.rank}</small></button>`).join('')}</div>
+ <div class="toolbar"><span>${esc(p.name)} <small>· ${p.uid} · ${p.chars.length} saved</small></span>${modeBar()}<button class="setup" data-edit>Edit team & gear</button></div>
+ <div class="layout">
+ <aside><div class="rail">${Object.entries(profiles).map(([id,x])=>`<button class="avatar ${x===p?'selected':''}" data-profile="${id}" title="${esc(x.name)} · ${games[x.game]} · ${x.uid}">${img(x.chars.find(h=>h.id===selection[id]).icon)}</button>`).join('')}<button class="avatar add" data-new>+</button><button class="quick blue" data-pin="${key}">${state.pinned.includes(key)?'✓ Added':'+ Compare'}</button></div></aside>
+ <div class="artcol"><div class="art ${p.game}" data-unit="${c.id}">${img(c.art,'splash')}<div class="owner">${esc(c.origin||'UID')} · ${c.seen&&c.seen<p.fetched?'Saved '+new Date(c.seen*1000).toLocaleDateString():esc(games[p.game])}</div></div>
+ <div class="weapon ${p.game}" data-cone="${esc(w?.[0])}">${w?img(w[0])+'<span>'+esc(w[2]+' · '+w[1]+' · Lv'+w[3])+'</span>':'Unequipped'}</div></div>
+ <div class="stats"><div class="stars">${img(c.symbol)||esc(c.element)}<span>${'★'.repeat(c.stars)}</span>${img(c.path)}</div>
+ <h1>${esc(c.name)}</h1>Lv${c.lv} · ${loadout(b).rank}${lead?'<div class="customNote">Custom · '+esc(w?.[1]||'No weapon')+' '+esc(w?.[2]||'')+'</div>':''}
+ ${lead?'<small>Imported stats</small>':''}<div class="statlist">${c.stats.map(s=>line(s)).join('')}</div>
+ ${p.game==='gi'?'<small>'+Object.keys(c.gear).length+'/5 artifacts · Base talents '+(c.member?.talents||[]).join('/')+'</small>':''}
+ ${mode==='dps'?simView(b):` <button class="bigscore" data-info>${total==null?'—':fmt(total)+'% · '+grade(total)}<br>Substat score</button>
+ <div class="setlist">${sets(c)}</div>
+ <small>${Object.keys(c.gear).length} / ${slots[p.game].length} equipped</small>`}</div>
+  <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece details"><h3>Artifact rolls</h3>'+rollLines(c)+'</div>':''}</div>
+ <aside class="controls"><div><button class="blue" data-pin="${key}">${state.pinned.includes(key)?'✓ Added':'+ Compare'}</button><button data-board>Compare (${state.pinned.length})</button></div>
+ <div><h3>Stats <button class="hint" data-info>?</button></h3><label>Substat preset</label><select id="preset">${[...Object.keys(presets),'Custom'].map(x=>'<option '+(label===x?'selected':'')+'>'+x+'</option>').join('')}</select>
+ <label>Stat weights</label>${weightList(b)}<button data-weights>⚙ Weights</button></div>
+ <div><h3>Profile</h3><small>${games[p.game]}<br>${new Date(p.fetched*1000).toLocaleString()}</small><button data-refresh>Refresh</button><button data-remove>Remove</button></div>
+ ${p.game==='hsr'?'<a class="external" target="_blank" href="https://fribbels.github.io/hsr-optimizer#showcase?id='+p.uid+'">Fribbels ↗</a>':''}</aside>
+ </div>`
+}
+function rollLines(c){
+ const rolls={}
+ for(const r of Object.values(c.gear))for(const [name,,n] of r[4])rolls[name]=(rolls[name]||0)+n
+ return Object.entries(rolls).sort((a,b)=>b[1]-a[1]).map(x=>line(x)).join('')
+}
+function weightList(b){
+ return Object.entries(b.weights).filter(x=>x[1]).map(([k,v])=>'<div class="weight">'+k+'<b>'+v+'</b></div>').join('')
+}
+function board(){
+ const list=ranking()
+ return `<section class="board"><h1>Build comparison</h1> ${modeBar()}<p>${mode==='dps'?'Ranked by DPS benchmark. Genshin scores are estimates. <button data-scale>Scoring and grades</button>':'Ranked by average substat score. Different weights can change the ranking. <button data-info>How it works</button>'}</p>
+ ${list.length?'<button class="blue download" data-save>Export PNG</button>':''}<div class="cards">${list.map((b,i)=>`<article>${mode==='dps'&&result(b)?.score!=null?'<span class="place">#'+(1+list.filter(x=>result(x)?.score!=null&&+fmt(result(x).score)>+fmt(result(b).score)).length)+'</span>':''}<button class="remove" data-pin="${b.key}" aria-label="Unpin">×</button><button class="avatar" data-open="${b.key}">${img(b.c.icon)}</button>
+ <h2>${esc(b.c.name)}</h2>${esc(b.p.name)} · ${b.p.uid}<p>${games[b.p.game]} · Lv${b.c.lv} · ${loadout(b).rank} · ${loadout(b).weapon?.[2]||'—'}<br>${esc(loadout(b).name)}</p>
+ ${mode==='dps'?simView(b,true):`<h2 class="gold">${b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total)}</h2>
+ ${slots[b.p.game].map((slot,j)=>line([slot,b.c.gear[j]?scoreText(b.scores[j]):'Empty'])).join('')}
+ <h3>${b.label}</h3>${weightList(b)}`}<button data-open="${b.key}">View build</button></article>`).join('')}
+ <article class="empty"><button data-new>+ Import another UID</button><button data-home>Choose character</button></article></div></section>`
+}
+function render(){
+ save()
+ $('home').classList.toggle('active',!comparing)
+ $('compare').classList.toggle('active',comparing)
+ $('compare').textContent='Compare'+(state.pinned.length?' · '+state.pinned.length:'')
+ const lastScroll=document.querySelector('.roster')?.scrollLeft||0
+ $('screen').innerHTML=comparing?board():state.pid?showcase(build(current())):'<p>Enter a UID above to load a public character showcase.</p>'
+ const strip=document.querySelector('.roster')
+ if(strip){strip.scrollLeft=lastScroll;const a=strip.querySelector('.selected');if(a&&(a.offsetLeft+a.offsetWidth>strip.clientWidth+lastScroll||a.offsetLeft<lastScroll))strip.scrollLeft=a.offsetLeft-strip.clientWidth/2}
+ if(mode==='dps'&&state.pid)(comparing?state.pinned:[current()]).forEach(k=>simulate(build(k)))
+ if($('rotation'))$('rotation').onchange=e=>{
+ delete state.edits?.[current()];state.teams??={};state.teams[current()]=e.target.value;render()
+ }
+ if($('preset'))$('preset').onchange=e=>{
+ const label=e.target.value
+ if(label==='Custom'){weights();render();return}
+ prefs[current()]={label,weights:presets[label]};render()
+ }
+}
+const dialog=document.querySelector('dialog')
+dialog.onclose=()=>{if(dialog.open)return;dialog.classList.remove('wide');$('modal').oninput=$('modal').onchange=$('modal').onclick=null}
+$('fileImport').onclick=importRoster
+$('help').onclick=explain
+function modal(html){$('modal').innerHTML=html;dialog.showModal()}
+$('close').onclick=()=>dialog.close()
+const gearHelp=()=>modal(`<h2>Substat score</h2><p>Each piece earns points for its substats. A maximum five-star roll earns its full weight. Flat HP, ATK and DEF use 40% of the matching percentage weight.</p><p>100% means four ideal starting stats and five perfect upgrades into the highest weighted stat, excluding the main stat. The build averages all slots, with empty slots worth zero. A dash means the selected weights leave no eligible stat.</p><p>Star Rail uses the <a href="https://github.com/fribbels/hsr-optimizer/blob/main/docs/guides/en/stat-score.md" target="_blank">Fribbels stat method</a>. Genshin uses the same principle with artifact roll tiers. Lower rarity artifacts use rounded values. Grades describe substats only.</p><p>Choose weights for each character. ATK / CRIT is the starting preset for everyone. Main stat suitability, sets, combat buffs and rotations are excluded. This score measures gear against its own ideal, not DPS or a player percentile.</p><p>Imports send the UID to Mihomo or Enka. Saved profiles stay in this browser. Refresh after changing your in-game showcase. Cached results can take a few minutes to update.</p>`)
+function weights(){
+ const b=build(current())
+ modal('<h2>Stat weights</h2>'+Object.keys(maxima[b.p.game]).slice(3).map(k=>`<label class="weight">${k}<select data-stat="${k}">${[0,.25,.5,.75,1].map(v=>'<option '+(v===(b.weights[k]||0)?'selected':'')+'>'+v+'</option>').join('')}</select></label>`).join('')+'<button class="blue" id="apply">Apply weights</button>')
+ $('apply').onclick=()=>{
+ const w=Object.fromEntries([...document.querySelectorAll('[data-stat]')].map(s=>[s.dataset.stat,+s.value]))
+ if(!Object.values(w).some(Boolean))return alert('Select at least one nonzero weight.')
+ prefs[b.key]={label:'Custom',weights:w};dialog.close();render()
+ }
+}
+$('home').onclick=()=>{comparing=false;render()}
+$('compare').onclick=()=>{comparing=true;render()}
+$('screen').onclick=e=>{
+ const d=e.target.closest('button')?.dataset
+ if(!d)return
+ if('edit'in d)return teamEditor(build(current())).catch(e=>$('notice').textContent=e.message)
+ if('reset'in d){delete state.edits?.[current()];delete state.teams?.[current()];sims.clear();return render()}
+ if('scale'in d)return explain()
+ if(d.mode){mode=d.mode;return render()}
+ if(d.breakdown)return breakdown(d.breakdown)
+ if(d.profile)return activate(d.profile)
+ if(d.char){selection[state.pid]=profiles[state.pid].chars[d.char].id;return render()}
+ if(d.open){const [pid,id]=d.open.split(':');selection[pid]=id;return activate(pid)}
+ if('save'in d){if(mode==='dps'&&state.pinned.some(k=>!result(build(k))))return $('notice').textContent='Wait for all simulations to finish before exporting.';$('notice').textContent='';return exportBoard()}
+ if('info'in d)return gearHelp()
+ if('weights'in d)return weights()
+ if('home'in d)return $('home').click()
+ if('board'in d)return $('compare').click()
+ if('new'in d){$('notice').textContent='';$('uid').value='';$('game').value=profiles[state.pid]?.game==='hsr'?'gi':'hsr';$('uid').focus();return}
+ if('refresh'in d){sims.clear();activate(state.pid);return load()}
+ if(d.pin){
+ state.pinned=state.pinned.includes(d.pin)?state.pinned.filter(k=>k!==d.pin):[...state.pinned,d.pin]
+ }
+ if('remove'in d&&confirm('Remove this profile, local roster and saved comparisons from this Mac?')){
+ const id=state.pid
+ post('/forget/'+profiles[id].game+'/'+profiles[id].uid,{}).catch(e=>$('notice').textContent=e.message)
+ for(const map of [state.edits,state.teams])for(const key of Object.keys(map||{}))if(key.startsWith(id+':'))delete map[key]
+ sims.clear()
+ delete profiles[id];delete selection[id]
+ for(const k in prefs)if(k.startsWith(id+':'))delete prefs[k]
+ state.pinned=state.pinned.filter(k=>!k.startsWith(id+':'))
+ state.pid=Object.keys(profiles)[0]
+ if(state.pid)return activate(state.pid)
+ $('uid').value=''
+ }
+ render()
+}
+async function restore(){
+ for(const [id,p] of Object.entries(profiles)){
+  if(p.game!=='gi'&&p.chars.every(c=>c.origin&&c.member))continue
+  const fresh=await fetch('/saved/'+p.game+'/'+p.uid).then(r=>r.json()).catch(()=>null)
+  if(fresh?.chars?.length&&profiles[id]===p)profiles[id]=fresh
+ }
+ if(state.pid)activate(state.pid)
+}
+if(state.pid)restore()
+else render()
+async function exportBoard(){
+ const list=ranking()
+ const cols=Math.min(list.length,3),rows=Math.ceil(list.length/cols)
+ const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+ const scale=Math.min(2,8000/(120+rows*730))
+ canvas.width=(cols*360+24)*scale;canvas.height=(120+rows*730)*scale
+ ctx.scale(scale,scale)
+ ctx.fillStyle='#182339';ctx.fillRect(0,0,canvas.width/scale,canvas.height/scale)
+ function text(value,x,y,size=16,color='#f3f6ff',align='left',width=300){
+ ctx.font=(size>=20?'600 ':'')+size+'px system-ui';ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(value,x,y,width)
+ }
+ text('BuildVerse',24,43,25)
+ text(mode==='dps'?'DPS benchmark':'Substat comparison',cols*360,42,16,'#bdcee8','right')
+ const icons=await Promise.all(list.map(async b=>{
+ const icon=new Image();icon.src='/img/'+b.c.icon
+ try{await icon.decode();return icon}catch{return null}
+ }))
+ list.forEach((b,i)=>{
+ ctx.save();ctx.translate(24+i%cols*360,70+Math.floor(i/cols)*730)
+ const grad=ctx.createLinearGradient(0,0,0,706)
+ grad.addColorStop(0,'#343e7e');grad.addColorStop(1,'#1e3050')
+ ctx.fillStyle=grad;ctx.beginPath();ctx.roundRect(0,0,336,706,12);ctx.fill()
+ if(icons[i])ctx.drawImage(icons[i],12,14,84,84)
+ text(b.c.name,106,50,22,'white','left',215)
+ text(games[b.p.game]+' · Lv'+b.c.lv+' · '+loadout(b).rank+' · '+(loadout(b).weapon?.[2]||'—'),106,77,14)
+ text(b.p.name+' · '+loadout(b).name,168,122,17,'#c6d8fa','center')
+ if(mode==='dps'){
+ const s=result(b)
+ if(s?.score==null){text('No result',168,180,20,'white','center');ctx.restore();return}
+ text(fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade),168,176,23,'#ffbc74','center')
+ const lines=b.p.game==='hsr'?['Fribbels · '+fmt(s.score)+'% · '+s.grade,'Combo DMG · '+short(s.damage),'Benchmark · '+short(s.benchmark),...s.team.map(t=>t.name+' E'+t.characterEidolon+' S'+t.lightConeSuperimposition),...s.rotation.map(t=>t.actionType+' · '+num(t.damage))]:['gcsim · '+(state.edits?.[b.key]?.actions?'Custom':s.choice),'Personal DPS · '+num(s.actual.damage),'Reference DPS · '+num(s.reference.damage),'Team DPS · '+num(s.actual.teamDamage),'95% margin ±'+s.margin.toFixed(2)+' pp',...s.team.map(pretty)]
+ lines.forEach((v,j)=>text(v,168,225+38*j,16,'white','center'))
+ }else{
+ text(b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total),168,170,28,'#ffbc74','center')
+ slots[b.p.game].forEach((k,j)=>{
+ text(k,22,218+j*32);text(b.c.gear[j]?scoreText(b.scores[j]):'Empty',314,218+j*32,16,'white','right')
+ })
+ text(b.label+' weights',22,425,18,'#ffcf97')
+ Object.entries(b.weights).filter(x=>x[1]).forEach(([k,v],j)=>{
+ text(k,22,459+j*26);text(v,314,459+j*26,16,'white','right')
+ })
+ }
+ ctx.restore()
+ })
+ text(mode==='dps'?'Shared thresholds · Genshin scores are estimates.':'Weighted gear substats only',24,rows*730+92,13,'#bacbe9','left',cols*360-24)
+ modal('<h2>Comparison image</h2><p>Save the image below or use the download link.</p><img alt="Comparison preview" style="width:100%"><a download="BuildVerse.png">Download PNG</a>')
+ const url=canvas.toDataURL()
+ $('modal').querySelector('img').src=url
+ $('modal').querySelector('a').href=url
+}
+$('rarity').onclick=openRarity
