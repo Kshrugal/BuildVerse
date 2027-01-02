@@ -12,9 +12,12 @@ const save=()=>{try{localStorage.setItem('buildverse1',JSON.stringify(state))}ca
 function build(key){
  const [pid,i]=key.split(':')
  const p=profiles[pid],c=p.chars.find(x=>x.id===i)
- const auto=p.game==='hsr'?gameData?.hsrWeights?.[c.member?.unit||c.id]:result({key,p,c})?.autoWeights
+ const unit=c.member?.unit||c.id,sim=p.game==='gi'&&result({key,p,c})
+ const auto=p.game==='hsr'?gameData?.hsrWeights?.[unit]:sim?.autoWeights
+ // Ideal main stats per slot: Fribbels metadata for Star Rail, the 100% reference build for Genshin.
+ const mains=p.game==='hsr'?gameData?.hsrMains?.[unit]:sim?.mains&&{2:[statLabel(sim.mains[2])],3:[statLabel(sim.mains[3])],4:[statLabel(sim.mains[4])]}
  const pref=prefs[key]||{label:'Auto',weights:auto||{}}
- return {p,c,key,pid,...pref,...summary(p.game,c,pref.weights)}
+ return {p,c,key,pid,...pref,...summary(p.game,c,pref.weights,mains)}
 }
 const current=()=>state.pid+':'+selection[state.pid]
 function activate(pid){
@@ -56,11 +59,11 @@ function line([k,v,n,raw],cls=''){
  if(k==='SPD'&&n&&raw!=null)v=fmt(raw)
  return `<div class="line ${cls}">${emblem(k)}<span>${esc(k)}</span><i></i>${n>1?'<small>'+'›'.repeat(n-1)+'</small>':''}<b>${esc(v)}</b></div>`
 }
-const scoreText=n=>n==null?'—':fmt(n)+' ('+grade(n)+')'
+const scoreText=(n,r)=>n==null?'—':fmt(n)+' ('+(r||grade(n))+')'
 function gearCard(b,i){
  const {p,c,scores}=b,r=c.gear[i],slot=slots[p.game][i]
  if(!r)return '<div class="piece empty">'+slot+' · Unequipped</div>'
- return `<div class="piece" title="${esc(slot+' · '+r[2]+' · '+r[5]+'★')}"><div class="piecehead">${img(r[0])}<span class="check">✓</span> +${r[1]}${img(c.icon,'mini')}</div>${line(r[3],'main')}<div class="subs">${r[4].map(s=>line(s)).join('')}</div>${line(['Score',scoreText(scores[i])],'score')}</div>`
+ return `<div class="piece" title="${esc(slot+' · '+r[2]+' · '+r[5]+'★')}"><div class="piecehead">${img(r[0])}<span class="check">✓</span> +${r[1]}${img(c.icon,'mini')}</div>${line(r[3],'main')}<div class="subs">${r[4].map(s=>line(s)).join('')}</div>${line(['Score',scoreText(scores[i],b.ratings[i])],'score')}</div>`
 }
 function sets(c){
  const sets=new Map()
@@ -98,7 +101,7 @@ function rollLines(c){
 }
 function weightList(b){
  if(b.label==='Auto'&&!Object.values(b.weights).some(Boolean))return result(b)?'No automatic weights available. Choose a preset.':'Calculating weights…'
- return (b.label==='Auto'?'<small>'+(b.p.game==='gi'?'Estimated personal DPS gains':'Fribbels character weights')+'</small>':'')+Object.entries(b.weights).filter(x=>x[1]).map(([k,v])=>'<div class="weight">'+k+'<b>'+v+'</b></div>').join('')
+ return (b.label==='Auto'?'<small>'+(b.p.game==='gi'?'Measured on the 100% build':'Fribbels character weights')+'</small>':'')+Object.entries(b.weights).filter(x=>x[1]).map(([k,v])=>'<div class="weight">'+k+'<b>'+v+'</b></div>').join('')
 }
 function board(){
  const list=ranking()
@@ -106,7 +109,7 @@ function board(){
  ${list.length?'<button class="blue download" data-save>Export PNG</button>':''}<div class="cards">${list.map((b,i)=>`<article>${mode==='dps'&&result(b)?.score!=null?'<span class="place">'+b.p.game.toUpperCase()+' #'+(1+list.filter(x=>x.p.game===b.p.game&&result(x)?.score!=null&&+fmt(result(x).score)>+fmt(result(b).score)).length)+'</span>':''}<button class="remove" data-pin="${b.key}" aria-label="Unpin">×</button><button class="avatar" data-open="${b.key}">${img(b.c.icon)}</button>
  <h2>${esc(b.c.name)}</h2>${esc(b.p.name)} · ${b.p.uid}<p>${games[b.p.game]} · Lv${b.c.lv} · ${loadout(b).rank} · ${loadout(b).weapon?.[2]||'—'}<br>${esc(loadout(b).name)}</p>
  ${mode==='dps'?simView(b,true):`<h2 class="gold">${b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total)}</h2>
- ${slots[b.p.game].map((slot,j)=>line([slot,b.c.gear[j]?scoreText(b.scores[j]):'Empty'])).join('')}
+ ${slots[b.p.game].map((slot,j)=>line([slot,b.c.gear[j]?scoreText(b.scores[j],b.ratings[j]):'Empty'])).join('')}
  <h3>${b.label}</h3>${weightList(b)}`}${boardButton(b)}<button data-open="${b.key}">View build</button></article>`).join('')}
  <article class="empty"><button data-new>+ Import another UID</button><button data-home>Choose character</button></article></div></section>`
 }
@@ -154,7 +157,7 @@ $('fileImport').onclick=importRoster
 $('help').onclick=explain
 function modal(html){$('modal').innerHTML=html;dialog.showModal()}
 $('close').onclick=()=>dialog.close()
-const gearHelp=()=>modal(`<h2>Substat score</h2><p>Each piece earns points for its substats. A maximum five-star roll earns its full weight. Flat HP, ATK and DEF use 40% of the matching percentage weight.</p><p>100% means four ideal starting stats and five perfect upgrades into the highest weighted stat, excluding the main stat. The build averages all slots, with empty slots worth zero. A dash means the selected weights leave no eligible stat.</p><p>Star Rail uses the <a href="https://github.com/fribbels/hsr-optimizer/blob/main/docs/guides/en/stat-score.md" target="_blank">Fribbels stat method</a>. Genshin uses the same principle with artifact roll tiers. Lower rarity artifacts use rounded values. Grades describe substats only.</p><p>Auto uses Fribbels character weights in Star Rail. For Genshin it measures personal DPS gains from six extra max rolls per stat on a reference build, relative to the strongest gain, rounded to quarters. Healing, shields and team utility may need manual weights. Main stat suitability, sets, combat buffs and rotations are excluded. This score measures gear against its own ideal, not DPS or a player percentile.</p><p>Imports send the UID to Mihomo or Enka. Saved profiles stay in this browser. Refresh after changing your in-game showcase. Cached results can take a few minutes to update.</p>`)
+const gearHelp=()=>modal(`<h2>Artifact and relic grades</h2><p>Grades follow the <a href="https://github.com/fribbels/hsr-optimizer/blob/main/docs/guides/en/stat-score.md" target="_blank">Fribbels relic scorer</a> in both games. Each substat counts in maximum rolls, so roll quality matters, and is multiplied by the character’s weight for that stat. Flat HP, ATK and DEF count for 40% of the matching percentage weight.</p><p>The score is a percentage of an ideal piece with the same main stat: six maximum rolls in the best stat and one in each of the next three. Every 5% is one grade, from F to WTF+. A piece gets ? when its main stat has no value for the character or it is below five stars.</p><p>Star Rail uses Fribbels’ own character weights. Genshin weights are measured on the 100% reference build: the damage gain from four maximum rolls of each stat, relative to the best stat, in quarter steps. CRIT Rate and CRIT DMG share one weight, as in Fribbels. Healers and supports may need manual weights.</p><p>Grades describe substats only. The DPS benchmark measures the whole build.</p>`)
 function weights(){
  const b=build(current())
  modal('<h2>Stat weights</h2>'+Object.keys(maxima[b.p.game]).slice(3).map(k=>`<label class="weight">${k}<select data-stat="${k}">${[0,.25,.5,.75,1].map(v=>'<option '+(v===(b.weights[k]||0)?'selected':'')+'>'+v+'</option>').join('')}</select></label>`).join('')+'<button class="blue" id="apply">Apply weights</button>')
@@ -250,7 +253,7 @@ async function exportBoard(){
  }else{
  text(b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total),168,170,28,'#ffbc74','center')
  slots[b.p.game].forEach((k,j)=>{
- text(k,22,218+j*32);text(b.c.gear[j]?scoreText(b.scores[j]):'Empty',314,218+j*32,16,'white','right')
+ text(k,22,218+j*32);text(b.c.gear[j]?scoreText(b.scores[j],b.ratings[j]):'Empty',314,218+j*32,16,'white','right')
  })
  text(b.label+' weights',22,425,18,'#ffcf97')
  Object.entries(b.weights).filter(x=>x[1]).forEach(([k,v],j)=>{

@@ -68,12 +68,24 @@ def stats_line(name,main,pieces,perfect):
         values[k]+=n*(high if perfect else average)[k]
     return name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in values.items())+';\n'
 
-def auto_weights(weights):
-    labels={'atk%':'ATK%','def%':'DEF%','hp%':'HP%','em':'Elemental Mastery',
-            'er':'Energy Recharge','cr':'CRIT Rate','cd':'CRIT DMG'}
-    peak=max(weights.get(k,0) for k in labels)
+weight_labels={'atk%':'ATK%','def%':'DEF%','hp%':'HP%','em':'Elemental Mastery',
+                'er':'Energy Recharge','cr':'CRIT Rate','cd':'CRIT DMG'}
+def auto_weights(gains):
+    """Character stat weights in Fribbels' format, for grading artifacts.
+
+    gains are relative damage increases from the same number of maximum rolls
+    of each stat, measured on the 100% reference build. The optimizer has
+    balanced that build, so the gains reflect the character rather than
+    whatever the imported gear happens to be short of. Like Fribbels' presets,
+    CRIT Rate and CRIT DMG share one weight and weights use quarter steps.
+    Flat stats are derived from their percentage stat when scoring.
+    """
+    g={k:max(0,gains.get(k,0)) for k in weight_labels}
+    crit=max(g['cr'],g['cd'])
+    g['cr']=g['cd']=crit
+    peak=max(g.values())
     if peak<=0:return {}
-    return {label:round(4*weights.get(k,0)/peak)/4 for k,label in labels.items()}
+    return {label:round(4*g[k]/peak)/4 for k,label in weight_labels.items()}
 
 def guard(result,reason=None):
     score=result.get('score')
@@ -175,11 +187,13 @@ def evaluate(name,lines,element,run,actual,equipped):
         main=max([main]+[main[:i]+[k]+main[i+1:] for k in choices],key=merit)
     normal,p1=best(main,False)
     perfect,p2=best(main,True)
+    # Grade artifacts with weights measured at the balanced 100% build.
+    character_weights=auto_weights(probe(normal,4))
     z=run(gear(main),1000,2)
     b=run(normal,1000,3)
     c=run(perfect,1000,4)
     anchors=[x['damage'] for x in [z,b,c]]
-    result=dict(autoWeights=auto_weights(weights),gains=gains,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
+    result=dict(autoWeights=character_weights,gains=gains,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
         mains=main,allocations=[p1,p2],ratio=100*actual['damage']/b['damage'])
     bounds=score_bounds(actual,z,b,c)
     if not bounds:

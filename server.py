@@ -225,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             if m:=re.fullmatch('/saved/(gi|hsr)/([0-9]{9,10})',path):
                 body=json.dumps(public(read_account(*m.groups()) or {})).encode()
             elif path=='/catalog':
-                body=json.dumps(dict(**accounts.catalogs,grades=benchmark.grades,hsrWeights=json.loads((root/"hsr-weights.json").read_text()))).encode()
+                body=json.dumps(dict(**accounts.catalogs,grades=benchmark.grades,hsrWeights=json.loads((root/"hsr-weights.json").read_text()),hsrMains=json.loads((root/"hsr-mains.json").read_text()))).encode()
             elif path in ['/','/editor.js','/rarity.js','/boards.js','/glass.css','/app.js','/style.css','/score.js','/combat.js']:
                 path=path if path!='/' else '/index.html'
                 kind={'html':'text/html','js':'text/javascript','css':'text/css'}[path.split('.')[-1]]+'; charset=utf-8'

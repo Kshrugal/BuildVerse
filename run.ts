@@ -10,6 +10,7 @@ import {prepareOrchestrator,executeOrchestrator,resolveSimulationMetadata} from 
 import {getSimScoreGrade} from 'lib/scoring/dpsScore'
 import {getGameMetadata} from 'lib/state/gameMetadata'
 Metadata.initialize()
+if(process.argv[2]==="mains"){console.log(JSON.stringify(Object.fromEntries(Object.entries(getGameMetadata().characters).map(([id,c])=>[id,Object.fromEntries(['Body','Feet','PlanarSphere','LinkRope'].map((part,i)=>[i+2,(c.scoringMetadata?.parts?.[part]||[]).map(s=>s.replace(/ Boost$/,''))]))]))));process.exit(0)}
 if(process.argv[2]==="weights"){console.log(JSON.stringify(Object.fromEntries(Object.entries(getGameMetadata().characters).map(([id,c])=>[id,c.scoringMetadata?.stats]))));process.exit(0)}
 globalThis.SEQUENTIAL_BENCHMARKS=true
 const raw=JSON.parse(readFileSync(0,'utf8'))
