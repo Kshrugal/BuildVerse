@@ -75,4 +75,17 @@ class TestCombat(unittest.TestCase):
         self.assertNotEqual(a['build']['sets'],b['build']['sets'])
         self.assertAlmostEqual(combat.exact_rolls(['CRIT Rate','',1,3.9],[501204]),3.89)
 
+class GenericRotationTests(unittest.TestCase):
+    def test_stances_come_from_gcsim(self):
+        s=combat.stances()
+        self.assertEqual(s['raidenshogun'].get('burst'),'raidenburst')
+        self.assertIn('skill',s['clorinde'])
+        self.assertNotIn('bennett',s)
+    def test_generic_rotation(self):
+        text=combat.generic_rotation('raidenshogun',['jean','yaemiko','zhongli'])
+        self.assertIn('while .raidenshogun.status.raidenburst > 0 { raidenshogun attack; }',text)
+        self.assertIn('if .jean.burst.ready { jean burst; }',text)
+        self.assertTrue(text.rstrip().endswith('raidenshogun attack;\n}'))
+        plain=combat.generic_rotation('bennett',['jean','yaemiko','zhongli'])
+        self.assertNotIn('status',plain)
 if __name__=='__main__':unittest.main()
