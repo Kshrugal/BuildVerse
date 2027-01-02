@@ -56,9 +56,9 @@ function emblem(k){
  const paths=k.startsWith('HP')?'M12 21 3 12Q-1 3 7 3Q10 3 12 7Q14 3 17 3Q25 3 21 12Z':k.startsWith('DEF')?'M12 2 21 6V13Q19 19 12 22Q5 19 3 13V6Z':k.startsWith('ATK')?'M3 21 9 15M5 11 13 19M8 13 17 3 22 2 21 7 11 16Z':k.includes('CRIT')?'M12 1 14 9 22 5 16 12 23 15 15 15 12 23 10 16 2 19 8 12 2 8 10 9Z':k==='SPD'?'M2 18 13 3 12 10 21 7 13 21 14 14Z':'M12 2 22 12 12 22 2 12Z M12 8 16 12 12 16 8 12Z'
  return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="'+paths+'"/></svg>'
 }
-function line([k,v,n,raw],cls=''){
+function line([k,v,n,raw],cls='',title=''){
  if(k==='SPD'&&n&&raw!=null)v=fmt(raw)
- return `<div class="line ${cls}">${emblem(k)}<span>${esc(k)}</span><i></i>${n>1?'<small>'+'›'.repeat(n-1)+'</small>':''}<b>${esc(v)}</b></div>`
+ return `<div class="line ${cls}"${title?' title="'+esc(title)+'"':''}>${emblem(k)}<span>${esc(k)}</span><i></i>${n>1?'<small>'+'›'.repeat(n-1)+'</small>':''}<b>${esc(v)}</b></div>`
 }
 const scoreText=(n,r)=>n==null?'—':fmt(n)+' ('+(r||grade(n))+')'
 function gearCard(b,i){
@@ -96,11 +96,38 @@ function weaponCard(b){
  const art=hsr?img(w[0],'conebg'):w[0]?.startsWith('UI_EquipIcon')?img(w[0].replace('UI_EquipIcon','UI_Gacha_EquipIcon'),'conebg'):''
  return `<div class="weapon banner" data-cone="${esc(w[0])}">${art}<div class="conetag">${hsr?'':img(w[0])}<span><b>${esc(w[1])}</b><small>${esc(w[2]+' · Lv'+w[3])}</small></span></div></div>`
 }
+// Star Rail stats view: Basic shows the imported sheet stats, Combat swaps the same rows
+// for Fribbels' in-combat stats with the selected team's buffs. Remembered per browser.
+let statView='basic'
+try{if(localStorage.getItem('buildverseStatView')==='combat')statView='combat'}catch{}
+const statNumber=v=>parseFloat(String(v).replace(/[%,]/g,''))
+// Same rounding as the imported sheet stats in server.py.
+function combatText(i,v){
+ if(i<3)return String(Math.floor(v))
+ if(i===3)return v.toFixed(1)
+ return (Math.floor(v*1000+1e-5)/10).toFixed(1)+'%'
+}
+function statSwitch(b){
+ if(b.p.game!=='hsr')return ''
+ return '<div class="statview" role="group" aria-label="Stats view">'+[['basic','Basic','Stats outside combat, as imported'],['combat','Combat',"Stats in combat with the selected team's buffs, as Fribbels shows them"]].map(([k,t,h])=>'<button type="button" data-statview="'+k+'" class="'+(statView===k?'chosen':'')+'" aria-pressed="'+(statView===k)+'" title="'+esc(h)+'">'+t+'</button>').join('')+'</div>'
+}
+function statRows(b){
+ const s=b.p.game==='hsr'&&statView==='combat'?result(b):null
+ const combat=s?.combat?.length===b.c.stats.length?s.combat:null
+ return b.c.stats.map((row,i)=>{
+  if(!combat||!Number.isFinite(combat[i]))return line(row)
+  const text=combatText(i,combat[i]),base=statNumber(row[1]),now=statNumber(text)
+  const diff=now-base,flat=i<4
+  const delta=(diff>0?'+':'−')+(flat?(i===3?Math.abs(diff).toFixed(1):String(Math.round(Math.abs(diff)))):Math.abs(diff).toFixed(1)+'%')
+  const title='Basic '+row[1]+' · Combat '+text+(Math.abs(diff)>0.05?' ('+delta+')':'')
+  return line([row[0],text,row[2],row[3]],diff>0.0001?'buffed':diff<-0.0001?'lowered':'',title)
+ }).join('')
+}
 function header(b){
  const {p,c}=b
  const elem=c.symbol?img(c.symbol,'elem'):'<span class="elemchip" style="--el:'+(elementColors[c.element]||'200 200 210')+'">'+esc(c.element||'')+'</span>'
  return `<div class="charhead">${elem}<span class="stars">${'★'.repeat(c.stars)}</span>${c.path?img(c.path,'elem'):'<span class="elemspacer"></span>'}</div>
- <h1>${esc(c.name)}</h1><div class="lvl">Lv ${c.lv} · ${loadout(b).rank}</div>`
+ <h1>${esc(c.name)}</h1><div class="lvl">Lv ${c.lv} · ${loadout(b).rank}${statSwitch(b)}</div>`
 }
 function ruler(b){
  const s=result(b)
@@ -120,7 +147,7 @@ function showcase(b){
  <div class="layout ${p.game}" style="--seed:${elementColors[c.element]||'79 140 255'}">
  <div class="artcol">${portrait(b)}${weaponCard(b)}</div>
  <div class="card statcol">${header(b)}
- ${lead?'<p class="note">Simulating '+esc(w?.[1]||'no weapon')+' '+esc(w?.[2]||'')+'. Stats below are imported.</p>':''}<div class="statlist">${c.stats.map(s=>line(s)).join('')}</div>
+ ${lead?'<p class="note">Simulating '+esc(w?.[1]||'no weapon')+' '+esc(w?.[2]||'')+'. Stats below are imported.</p>':''}<div class="statlist">${statRows(b)}</div>
  ${p.game==='gi'&&c.member?.talents?'<small class="muted talents">Talents '+c.member.talents.join(' / ')+'</small>':''}
  <div class="panel">${mode==='dps'?simView(b):substatPanel(b)}</div></div>
  <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece rolls"><div class="piecehead"><span>Roll count<small>Across all five artifacts</small></span></div><div class="subs">'+rollLines(c)+'</div></div>':''}</div>
@@ -171,7 +198,7 @@ function render(){
  if(strip){strip.scrollLeft=lastScroll;const a=strip.querySelector('.selected');if(a&&(a.offsetLeft+a.offsetWidth>strip.clientWidth+lastScroll||a.offsetLeft<lastScroll))strip.scrollLeft=a.offsetLeft-strip.clientWidth/2}
  if(state.pid)(comparing?state.pinned:[current()]).forEach(k=>{
  const b=build(k)
- if(mode==='dps'||(b.p.game==='gi'&&!prefs[k]))simulate(b)
+ if(mode==='dps'||(b.p.game==='gi'&&!prefs[k])||(b.p.game==='hsr'&&statView==='combat'))simulate(b)
  })
  if($('rotation'))$('rotation').onchange=e=>{
  selectTeam(current(),e.target.value)
@@ -286,6 +313,7 @@ $('screen').onclick=e=>{
  if('reset'in d){delete state.leads?.[current()];delete state.edits?.[current()];delete state.teams?.[current()];sims.clear();return render()}
  if('scale'in d)return explain()
  if(d.mode){mode=d.mode;return render()}
+ if(d.statview){statView=d.statview==='combat'?'combat':'basic';try{localStorage.setItem('buildverseStatView',statView)}catch{};return render()}
  if(d.breakdown)return breakdown(d.breakdown)
  if('art'in d)return artEditor()
  if('card'in d)return exportCard().catch(e=>$('notice').textContent=e.message)

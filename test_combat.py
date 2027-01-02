@@ -22,6 +22,25 @@ class TestCombat(unittest.TestCase):
         self.assertLess(combat.starrail(changed,'default',team)['score'],custom['score'])
         raw['relics'].pop()
         with self.assertRaises(combat.Unsupported):combat.starrail(raw,'custom')
+    def test_combat_stats(self):
+        # The sim response carries Fribbels' in-combat stats for the stats panel's Combat view,
+        # in the same order as the imported sheet stats.
+        raw=json.loads((combat.root/'fixtures/saber.json').read_text())
+        default=combat.starrail(raw,'default')
+        self.assertEqual(len(default['combat']),10)
+        hp,atk,_,spd,cr,cd,*_,dmg=default['combat']
+        self.assertEqual(int(hp),3252)
+        self.assertEqual(int(atk),7820)
+        self.assertAlmostEqual(spd,155.432,places=2)
+        self.assertAlmostEqual(cr,0.98684,places=4)
+        self.assertAlmostEqual(cd,4.66224,places=4)
+        self.assertAlmostEqual(dmg,2.2228,places=4)
+        self.assertEqual(int(default['score']*10),1434)
+        # Team buffs change the combat stats: Sunday / Tingyun / Huohuo.
+        team0=combat.starrail(raw,'team0')
+        self.assertEqual(int(team0['combat'][1]),4751)
+        self.assertAlmostEqual(team0['combat'][4],1.18684,places=4)
+        self.assertNotEqual(team0['combat'],default['combat'])
     def test_relic_grades_match_fribbels(self):
         # score.js must give the same percentage and grade as Fribbels' RelicScorer.
         raw=json.loads((combat.root/'fixtures/saber.json').read_text())
