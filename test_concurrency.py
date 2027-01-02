@@ -6,7 +6,8 @@ Needs the engines (run after setup-engines.sh or inside the Docker image)."""
 import os, json, copy, tempfile, threading, unittest, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 os.environ.setdefault('BUILDVERSE_CACHE',tempfile.mkdtemp(prefix='buildverse-test-'))
-import server, combat
+import server, combat, benchmark
+from unittest.mock import patch
 
 UID='600000001'
 class ConcurrencyTests(unittest.TestCase):
@@ -75,4 +76,17 @@ class ConcurrencyTests(unittest.TestCase):
             parallel=list(pool.map(lambda j:combat.run_gc(*j)['damage'],jobs*2))
         for have,want in zip(parallel,serial*2):self.assertAlmostEqual(have,want,delta=want*1e-9)   # gcsim sums in worker order
         self.assertFalse([p for p in os.listdir(tempfile.gettempdir()) if p.startswith('buildverse-gc-')])
+class ParallelBenchmarkTests(unittest.TestCase):
+    def test_parallel_runs_keep_scores(self):
+        raw=json.loads((combat.root/'fixtures/amber.json').read_text())
+        info=raw['avatarInfoList'][0]
+        c=server.genshin(raw)['chars'][0]
+        scores=[]
+        for n in (1,3):
+            with patch.object(benchmark,'PARALLEL',n):
+                out=combat.gi(c,info,'',None)
+            scores.append((out.get('score'),out.get('benchmark'),out.get('mains')))
+        self.assertAlmostEqual(scores[0][0],scores[1][0],places=9)
+        self.assertAlmostEqual(scores[0][1],scores[1][1],places=6)
+        self.assertEqual(scores[0][2],scores[1][2])
 if __name__=='__main__':unittest.main()

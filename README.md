@@ -20,7 +20,7 @@ You can also open a profile straight from a link, for example `http://127.0.0.1:
 
 The same app runs on Google Cloud Run at **https://buildverse-333919591481.us-central1.run.app**. The [Dockerfile](Dockerfile) compiles the Linux engines, and [cloudbuild.yaml](cloudbuild.yaml) builds the image with Cloud Build, so no local Docker is needed.
 
-The service runs with `BUILDVERSE_HOSTED=1` on one instance at most (2 vCPU, 2 GiB, CPU only while serving requests, 300 s timeout), and scales to zero when nobody is using it. The first visit after a quiet spell starts a fresh instance.
+The service runs with `BUILDVERSE_HOSTED=1` on one instance at most (4 vCPU, 2 GiB, CPU only while serving requests, 300 s timeout), and scales to zero when nobody is using it. The first visit after a quiet spell starts a fresh instance.
 
 In hosted mode:
 

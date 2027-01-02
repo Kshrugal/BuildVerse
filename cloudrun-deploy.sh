@@ -13,8 +13,9 @@ gcloud builds submit --project="$PROJECT" --region="$REGION" --config=cloudbuild
   --gcs-source-staging-dir="gs://${PROJECT}_cloudbuild/source"
 # One instance at most, scale to zero, CPU only while serving. Concurrency 20 covers
 # page and image requests. Cloud Run stops routing to an instance whose CPU is pegged, so
-# the server runs one sim per game and gcsim uses one thread (GOMAXPROCS=1).
+# the server runs one sim per game, and a Genshin sim runs 2 single-threaded gcsim
+# processes at a time (GOMAXPROCS=1), about half of the 4 vCPUs.
 gcloud run deploy buildverse --project="$PROJECT" --region="$REGION" --image="$IMAGE" \
   --service-account="buildverse-run@$PROJECT.iam.gserviceaccount.com" \
-  --max-instances=1 --min-instances=0 --cpu=2 --memory=2Gi --timeout=300 --concurrency=20 \
-  --cpu-throttling --execution-environment=gen2 --set-env-vars=BUILDVERSE_HOSTED=1,BUILDVERSE_SIM_SLOTS=1,GOMAXPROCS=1
+  --max-instances=1 --min-instances=0 --cpu=4 --memory=2Gi --timeout=300 --concurrency=20 \
+  --cpu-throttling --execution-environment=gen2 --set-env-vars=BUILDVERSE_HOSTED=1,BUILDVERSE_SIM_SLOTS=1,BUILDVERSE_GC_PARALLEL=2,GOMAXPROCS=1
