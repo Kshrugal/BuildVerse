@@ -1,4 +1,4 @@
-import json, re, subprocess, tempfile, shutil, math, functools, benchmark
+import json, re, subprocess, tempfile, shutil, math, functools, benchmark, os
 from pathlib import Path
 from collections import Counter, defaultdict
 
@@ -68,14 +68,21 @@ for file in sorted((gc/'scripts/golden/configs').glob('*.txt')):
         templates[name].append((i,file.stem,team,data))
 for group in templates.values():group.sort()
 class Unsupported(Exception):pass
-def run_gc(text,name,batch=0):
+def run_gc(text,name,batch=0,screen=False):
     # Each run gets its own private directory, so parallel sims never share files.
     tmp=tempfile.mkdtemp(prefix='buildverse-gc-')
     try:
         config=Path(tmp)/'rotation.txt'
         output=Path(tmp)/'out.json'
         config.write_text(text)
-        p=subprocess.run([eng/'seeded','-batch',str(batch),'-c',config,'-out',output],capture_output=True,timeout=14)
+        cmd=[eng/'seeded','-batch',str(batch),'-c',config,'-out',output]
+        if screen:cmd.append('-screen')
+        # Cloud Run reserves one core for page requests. Single full reports can
+        # use the same CPU budget as a group of concurrent screening jobs.
+        env=None
+        if os.environ.get('BUILDVERSE_HOSTED')=='1' and not screen and not getattr(benchmark.worker,'active',False):
+            env=dict(os.environ,GOMAXPROCS=str(min(3,benchmark.PARALLEL)))
+        p=subprocess.run(cmd,capture_output=True,timeout=14,env=env)
         if p.returncode or not output.exists():
             raise Unsupported('gcsim rejected the rotation. '+(p.stdout+p.stderr).decode(errors='replace')[:160])
         d=json.loads(output.read_bytes())
@@ -84,6 +91,7 @@ def run_gc(text,name,batch=0):
     i=next(i for i,c in enumerate(d['character_details']) if c['name']==name)
     stats=s['character_dps'][i]
     if stats['mean']<=0:raise Unsupported('No personal damage in this rotation.')
+    if screen:return dict(damage=stats['mean'])
     timing=[]
     for j,unit in enumerate(d['character_details']):
         actions=s['character_actions'][j].get('sources',{})
@@ -206,7 +214,7 @@ def stable_default(group,name,base,element,rank):
             continue
     return group
 
-def gi(c,raw,choice,edit=None):
+def gi(c,raw,choice,edit=None,reference_cache=None):
     name,base,gear=gi_build(c,raw)
     edit=edit or {}
     group=templates[name]
@@ -234,14 +242,17 @@ def gi(c,raw,choice,edit=None):
             if edit:
                 base,clean,team=custom_gi(name,base,clean,team,edit)
             def run(equipment,trials,batch=0):
-                return run_gc(base+equipment+clean.replace('iteration=1000',f'iteration={trials}'),name,batch)
+                return run_gc(base+equipment+clean.replace('iteration=1000',f'iteration={trials}'),name,batch,screen=trials in (96,256))
             a=run(gear,1000,1)
             if edit:
                 used={x['unit']:x for x in a['members']}
                 for row in ([edit['lead']] if 'lead' in edit else edit['members']):
                     if row['unit'] not in used or any(used[row['unit']][k]!=row[k] for k in ('rank','weapon','refine','level')):
                         raise Unsupported('gcsim could not apply all requested equipment. Check your team.')
-            bench=benchmark.evaluate(name,lines,element,run,a,gear)
+            reuse=None
+            if reference_cache:
+                reuse=functools.partial(reference_cache,name,element,base,lines,clean)
+            bench=benchmark.evaluate(name,lines,element,run,a,gear,reuse)
             if edit.get('members') and not edit.get('actions'):
                 # Keep the lead exactly as edited. Restore just the preset teammates.
                 try:

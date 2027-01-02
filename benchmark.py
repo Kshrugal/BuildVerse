@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import product
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-import math,os,re
+import math,os,re,threading
 
 root=Path(__file__).parent
 grade_file=root/'engines/fribbels/src/lib/scoring/dpsScore.ts'
@@ -195,6 +195,38 @@ def replacements(main,pieces):
                 candidate[i][dst]=1
                 yield candidate
 
+def hp_moves(pieces):
+    """Sweep legal HP/CRIT trades beyond the initial single-upgrade search.
+
+    Hold four starting substats fixed. When a circlet excludes the destination,
+    shift through the third stat on another piece instead. The intermediate
+    steps do not have to outperform the starting point.
+    """
+    core=('hp%','cr','cd')
+    for src in (*core,'er','em'):
+        for dst in core:
+            if src==dst:continue
+            work=[p.copy() for p in pieces]
+            def move(source,target):
+                return next((p for p in work if p[source]>1 and p[target]),None)
+            while True:
+                direct=move(src,dst)
+                if direct is not None:
+                    direct[src]-=1
+                    direct[dst]+=1
+                else:
+                    for via in core:
+                        if via in (src,dst):continue
+                        a,b=move(src,via),move(via,dst)
+                        if a is not None and b is not None:
+                            a[src]-=1
+                            a[via]+=1
+                            b[via]-=1
+                            b[dst]+=1
+                            break
+                    else:break
+                yield [p.copy() for p in work]
+
 def balanced_gains(forward,reference,without_er,removed):
     """ER at a rotation breakpoint may have no forward gain but a real cost to remove."""
     result=forward.copy()
@@ -209,11 +241,15 @@ def balanced_gains(forward,reference,without_er,removed):
 # Seeded gcsim runs are deterministic, so independent candidates can run side by side
 # without changing any result. BUILDVERSE_GC_PARALLEL sets how many run at once.
 PARALLEL=max(1,int(os.environ.get('BUILDVERSE_GC_PARALLEL','2')))
+worker=threading.local()
 def parallel(f,items):
     items=list(items)
     if PARALLEL<2 or len(items)<2:return [f(x) for x in items]
-    with ThreadPoolExecutor(min(PARALLEL,len(items))) as pool:return list(pool.map(f,items))
-def evaluate(name,lines,element,run,actual,equipped):
+    def run_one(item):
+        worker.active=True
+        return f(item)
+    with ThreadPoolExecutor(min(PARALLEL,len(items))) as pool:return list(pool.map(run_one,items))
+def search(name,lines,element,run):
     sets='\n'.join(x for x in lines if re.search(r'\badd\s+set',x))+'\n'
     main=main_choices('\n'.join(lines),element)
     def gear(m,p=()):
@@ -239,7 +275,6 @@ def evaluate(name,lines,element,run,actual,equipped):
     def reference(m,rolls):
         return sets+reference_line(name,m,rolls)
     weights=probe(reference(main,free_rolls()),6)
-    gains=probe(equipped,3)
     # Search alternative main stats around the preset. Keep the chosen mains
     # fixed across the three anchors so the only change is the roll budget.
     primary=max(['atk%','hp%','def%','em','er'],key=weights.get)
@@ -326,16 +361,41 @@ def evaluate(name,lines,element,run,actual,equipped):
     reduced['er']-=2
     removed=QUALITY*(effective_rolls(main,'er',p1['er'])-effective_rolls(main,'er',reduced['er']))
     character_weights=auto_weights(balanced_gains(forward,trial(normal),trial(reference(main,reduced)),removed))
-    b,c=parallel(lambda job:run(*job),[(normal,1000,3),(perfect,1000,4)])
+    jobs=[(normal,1000,3),(perfect,1000,4)]
+    if perfect!=incumbent:jobs.append((incumbent,1000,4))
+    b,c,*previous=parallel(lambda job:run(*job),jobs)
     # Recheck both on the same final seeds. Never lower the previous ceiling.
-    if perfect!=incumbent:
-        original=run(incumbent,1000,4)
-        if original['damage']>=c['damage']:
-            c=original
-            p2=initial_layout
+    if previous and previous[0]['damage']>=c['damage']:
+        c=previous[0]
+        p2=initial_layout
+    if character_weights.get('HP%',0)>0 and character_weights.get('CRIT Rate',0)>0:
+        # Keep the stronger of the original finalists as the floor. A rotation
+        # that stalls after trading away recharge cannot replace a valid ceiling.
+        layouts={gear(main,p):p for p in hp_moves(p2)}
+        prefetch(layouts)
+        candidates=sorted(layouts,key=trial,reverse=True)[:3]
+        original=gear(main,p2)
+        if candidates:
+            winner=confirm([original,*candidates],9)
+            if winner!=original:
+                challenger=run(winner,1000,4)
+                if challenger['damage']>c['damage'] and not rotation_issue([challenger]):
+                    c,p2=challenger,layouts[winner]
     anchors=[x['damage'] for x in [z,b,c]]
-    result=dict(autoWeights=character_weights,gains=gains,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
-        mains=main,zeroMains=zero_mains,allocations=dict(benchmark=dict(p1),ceiling=p2),ratio=100*actual['damage']/b['damage'])
+    return dict(autoWeights=character_weights,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
+        mains=main,zeroMains=zero_mains,allocations=dict(benchmark=dict(p1),ceiling=p2))
+
+def evaluate(name,lines,element,run,actual,equipped,reuse=None):
+    # References depend on the rotation and lead equipment, never the player's
+    # artifact stats (except manual rotations, which supply their own lines).
+    def compute():return search(name,lines,element,run)
+    result=dict(reuse(compute) if reuse else compute())
+    z,b,c=(result[k] for k in ('zero','reference','ceiling'))
+    anchors=[x['damage'] for x in (z,b,c)]
+    # Always remeasure advice against this build with the same batch-0 draws.
+    probes=[equipped]+[equipped+f'{name} add stats {k}={high[k]*3:.7f};\n' for k in high]
+    base,*values=parallel(lambda t:run(t,96)['damage'],probes)
+    result.update(gains={k:max(0,v/base-1) for k,v in zip(high,values)},ratio=100*actual['damage']/b['damage'])
     bounds=score_bounds(actual,z,b,c)
     if not bounds:
         return dict(result,unranked='Reference damage overlaps or reverses. Choose a different rotation.')

@@ -124,12 +124,28 @@ fetch_locks=[threading.Lock() for _ in range(32)]
 # character+gear+edit+preset+role for sims, a random token for imports) and hand out copies.
 profiles=TTLCache(3600,256 if hosted else 64,True)
 sims=TTLCache(6*3600,512,True)
+references=TTLCache(6*3600,128,True)
 sessions=TTLCache(12*3600,400,True)
 images=TTLCache(24*3600,600)
 # One queue per game, so a long Genshin sim never holds up Star Rail. BUILDVERSE_SIM_SLOTS sets
 # the runs per game; Cloud Run uses 1 with GOMAXPROCS=1 to keep CPU low enough to keep serving pages.
 slots=int(os.environ.get('BUILDVERSE_SIM_SLOTS','2'))
 engine_slots={game:EngineQueue(slots,3,180) if hosted else EngineQueue(2,10**6,None) for game in ('gi','hsr')}
+def reference_cache(name,element,base,lines,party,compute):
+    # The exact input strings include weapon, level, talents, constellation,
+    # every teammate and action, set bonuses and the seed-independent preset.
+    encoded=json.dumps([simcache.salt(),'gi-reference-v1',name,element,base,lines,party],
+                       separators=(',',':')).encode()
+    key=hashlib.sha256(encoded).hexdigest()
+    hit=references.get(key)
+    if hit is not None:return hit
+    hit=simcache.get(key)
+    if hit is None:
+        hit=compute()
+        simcache.put(key,hit)
+    references.put(key,hit)
+    return hit
+
 def simulate(game,packed,choice,role='dps'):
     c,raw,edit=json.loads(packed)
     # Memory first, then the hosted Cloud Storage cache (off locally), then the engines.
@@ -146,7 +162,7 @@ def simulate(game,packed,choice,role='dps'):
             hit=sims.get(key)
             if hit is not None:return hit
             try:
-                out=combat.starrail(raw,choice,edit,role) if game=='hsr' else combat.gi(c,raw,choice,edit)
+                out=combat.starrail(raw,choice,edit,role) if game=='hsr' else combat.gi(c,raw,choice,edit,reference_cache)
             except combat.Unsupported as e:out=dict(error=str(e))
             except subprocess.TimeoutExpired:return dict(error="Simulation timed out. Try another rotation.")
             if 'error' not in out:sims.put(key,out)
