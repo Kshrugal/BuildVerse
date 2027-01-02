@@ -135,6 +135,25 @@ def guard(result,reason=None):
         result['unranked']=reason
     return result
 
+def rotation_issue(runs):
+    for run in runs:
+        duration=run['duration']
+        if duration<=0:return 'No simulation time.'
+        if sum(t['waits'].get(k,0) for t in run['timing'] for k in ('insufficient_energy','insufficient_stamina'))>.05*duration:
+            return 'Energy or stamina waits exceed 5% of the run. Check the rotation.'
+        if (run.get('warnings') or {}).get('target_overlap'):
+            return 'Overlapping targets prevent a reliable damage comparison.'
+    return None
+
+def sustainable_mains(main,baseline,check):
+    """Only try ER sands when the full baseline fails the rotation gate."""
+    if main[2]=='er' or not rotation_issue([baseline]):return main,baseline
+    candidate=[*main]
+    candidate[2]='er'
+    trial=check(candidate)
+    if rotation_issue([trial]):return main,baseline
+    return candidate,trial
+
 def score_bounds(actual,z,b,c):
     # Four two-sided normal intervals at 98.75% each. Bonferroni gives
     # approximately 95% simultaneous coverage, conditional on the search.
@@ -149,7 +168,6 @@ def score_bounds(actual,z,b,c):
 
 def transfers(main,pieces):
     """Move one upgrade between existing stats on a single piece."""
-    counts=sum(pieces,Counter())
     seen=set()
     for i,piece in enumerate(pieces):
         for src,n in piece.items():
@@ -161,6 +179,32 @@ def transfers(main,pieces):
                 candidate[i][src]-=1
                 candidate[i][dst]+=1
                 yield candidate
+
+def replacements(main,pieces):
+    """Change a starting line without losing upgrades or duplicating the main stat."""
+    seen=set()
+    for i,piece in enumerate(pieces):
+        for src,n in piece.items():
+            if n!=1:continue
+            for dst in high:
+                if dst==main[i] or dst in piece or (src,dst) in seen:continue
+                # Only equivalent totals matter to gcsim. Check legality before deduplication.
+                seen.add((src,dst))
+                candidate=[p.copy() for p in pieces]
+                del candidate[i][src]
+                candidate[i][dst]=1
+                yield candidate
+
+def balanced_gains(forward,reference,without_er,removed):
+    """ER at a rotation breakpoint may have no forward gain but a real cost to remove."""
+    result=forward.copy()
+    if removed>0 and reference>0:
+        loss=max(0,1-without_er/reference)*4/removed
+        # Treat a threshold as useful, without letting a single missed burst
+        # suppress every other stat on a damage build.
+        limit=max((forward[k] for k in weight_labels if k!='er'),default=0)
+        result['er']=max(result['er'],min(loss,limit))
+    return result
 
 # Seeded gcsim runs are deterministic, so independent candidates can run side by side
 # without changing any result. BUILDVERSE_GC_PARALLEL sets how many run at once.
@@ -225,8 +269,21 @@ def evaluate(name,lines,element,run,actual,equipped):
             current=winner
         finalists=sorted(unique,key=trial,reverse=True)[:3]
         if top not in finalists:finalists.append(top)
-        text=confirm(finalists,6)
-        return text,unique[text]
+        incumbent=confirm(finalists,6)
+        # The old winner remains eligible. Explore missing starting lines,
+        # then redistribute upgrades into newly available stats.
+        expanded={}
+        for layout in replacements(m,unique[incumbent]):
+            expanded.setdefault(gear(m,layout),layout)
+        if not expanded:return incumbent,unique[incumbent],incumbent,unique[incumbent]
+        prefetch(expanded)
+        for candidate in sorted(expanded,key=trial,reverse=True)[:2]:
+            for layout in transfers(m,expanded[candidate]):
+                expanded.setdefault(gear(m,layout),layout)
+        prefetch(expanded)
+        challengers=sorted(expanded,key=trial,reverse=True)[:3]
+        winner=confirm([incumbent,*challengers],8)
+        return winner,unique[incumbent] if winner==incumbent else expanded[winner],incumbent,unique[incumbent]
     secondary=max(['atk%','hp%','def%','em'],key=weights.get)
     for i,choices in [(2,['er',secondary]),(3,[secondary,'em']),(4,[secondary])]:
         variants.extend(main[:i]+[v]+main[i+1:] for v in choices)
@@ -256,14 +313,29 @@ def evaluate(name,lines,element,run,actual,equipped):
         options=[main]+[main[:i]+[k]+main[i+1:] for k in choices]
         prefetch(reference(m,heuristic_rolls(m,weights)) for m in options)
         main=max(options,key=merit)
+    def baseline(m):
+        return run(gear(m),1000,2)
+    # A main-stat-only build has no ER substats. Repair just that anchor.
+    # Requiring ER sands on the two high-budget builds can depress the ceiling.
+    zero_mains,z=sustainable_mains(main,baseline(main),baseline)
     normal,p1=search_reference(main)
-    perfect,p2=best(main)
+    perfect,p2,incumbent,initial_layout=best(main)
     # Grade artifacts with weights measured at the balanced 100% build.
-    character_weights=auto_weights(probe(normal,4))
-    z,b,c=parallel(lambda job:run(*job),[(gear(main),1000,2),(normal,1000,3),(perfect,1000,4)])
+    forward=probe(normal,4)
+    reduced=p1.copy()
+    reduced['er']-=2
+    removed=QUALITY*(effective_rolls(main,'er',p1['er'])-effective_rolls(main,'er',reduced['er']))
+    character_weights=auto_weights(balanced_gains(forward,trial(normal),trial(reference(main,reduced)),removed))
+    b,c=parallel(lambda job:run(*job),[(normal,1000,3),(perfect,1000,4)])
+    # Recheck both on the same final seeds. Never lower the previous ceiling.
+    if perfect!=incumbent:
+        original=run(incumbent,1000,4)
+        if original['damage']>=c['damage']:
+            c=original
+            p2=initial_layout
     anchors=[x['damage'] for x in [z,b,c]]
     result=dict(autoWeights=character_weights,gains=gains,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
-        mains=main,allocations=dict(benchmark=dict(p1),ceiling=p2),ratio=100*actual['damage']/b['damage'])
+        mains=main,zeroMains=zero_mains,allocations=dict(benchmark=dict(p1),ceiling=p2),ratio=100*actual['damage']/b['damage'])
     bounds=score_bounds(actual,z,b,c)
     if not bounds:
         return dict(result,unranked='Reference damage overlaps or reverses. Choose a different rotation.')
