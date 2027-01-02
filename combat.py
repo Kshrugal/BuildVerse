@@ -218,7 +218,7 @@ def gi(c,raw,choice,edit=None):
             bench['notes']=notes
             if reason:bench['unranked']=reason
             benchmark.guard(bench,reason)
-            return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options,autoRotation=auto or None)
+            return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options,customRotation='standard' if auto else 'custom' if edit.get('actions') else None)
         except (Unsupported,subprocess.TimeoutExpired,StopIteration,KeyError) as err:
             if isinstance(err,subprocess.TimeoutExpired):raise
             if edit or choice or index>=2:
@@ -226,9 +226,8 @@ def gi(c,raw,choice,edit=None):
     raise Unsupported('No matching simulation preset.')
 
 DEFAULT_ACTIONS='2 skill, burst; 3 skill, burst; 4 skill, burst; 1 skill, burst, attack:4'
-WAIT_NOTES=dict(insufficient_energy='some bursts wait for energy',insufficient_stamina='some actions wait for stamina',
-    swap_cd='some swaps wait on cooldown',skill_cd='some skills wait on cooldown',burst_cd='some bursts wait on cooldown',
-    dash_cd='some dashes wait on cooldown',target_overlap='targets overlap')
+# Cooldown waits are normal in any rotation and are not shown.
+WAIT_NOTES=dict(insufficient_energy='some bursts wait for energy',insufficient_stamina='some actions wait for stamina',target_overlap='targets overlap')
 
 def custom_gi(name,base,clean,team,edit):
     if 'lead' in edit:rows=[edit['lead']]
