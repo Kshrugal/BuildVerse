@@ -24,14 +24,14 @@ The service runs with `BUILDVERSE_HOSTED=1` on one instance at most (4 vCPU, 2 G
 
 In hosted mode:
 
-- Profiles, pinned comparisons and edits stay in your browser. Nothing a visitor sends is written to disk, and `/saved` and `/forget` do nothing.
-- Imported GOOD or Fribbels files (up to 16 MB) are read in memory. The roster is kept for 12 hours under a random per-browser session key, so friends importing the same UID never see or overwrite each other.
+- Profiles, comparisons and edits are saved in your browser. The service keeps a temporary roster in memory.
+- GOOD or Fribbels imports are limited to 16 MiB online and 32 MiB locally. Online imports use a random session key with a maximum lifetime of 12 hours. Cloud Run may discard an idle instance earlier. The open tab can restore a lost session by resending the import for up to 12 hours. After a reload you may need to select the file again.
 - Each gcsim run gets its own temporary folder, and caches are keyed by the full request and hand out copies.
 - Per-IP rate limits, one engine run per game at a time on Cloud Run (a few more may wait), short-lived caches for Enka, Mihomo and sim results, gzip, security headers and generic error messages.
 
-Finished sim results are also kept in the Cloud Storage bucket `buildverse-kuzv74-simcache`, so a build someone already scored loads instantly, even after a cold start or a redeploy. Each object is named by a SHA-256 of the complete sim input (gear, weapon, talents, constellation, team, rotation, preset, role) plus a version salt made of `SCORING_VERSION`, the engine pins and hashes of the engines and scoring code. An object holds only the result, with no UID, name or session. Objects are deleted after 30 days, and any storage error just runs the sim. The cache is on only when `BUILDVERSE_SIM_CACHE_BUCKET` is set in hosted mode.
+Successful simulations can be cached in Cloud Storage for reuse across instances. Objects contain simulation output, including equipment and action configurations, without a UID, player name or session key. Cache keys include the simulation inputs, engine binaries and scoring code. A failed write leaves the simulation available. The server completes writes during the request.
 
-To deploy by hand: `PROJECT=buildverse-kuzv74 ./cloudrun-deploy.sh` builds the image with Cloud Build and rolls it out with the limits above.
+Pushes to main trigger Cloud Build. The image must pass the CPU simulation, browser logic and concurrency tests before deployment. For manual deployment use `PROJECT=buildverse-kuzv74 ./cloudrun-deploy.sh`.
 
 To try hosted mode locally after `setup-engines.sh`: `BUILDVERSE_HOSTED=1 BUILDVERSE_ORIGINS=http://127.0.0.1:7860 python3 server.py`.
 
@@ -45,16 +45,16 @@ To try hosted mode locally after `setup-engines.sh`: `BUILDVERSE_HOSTED=1 BUILDV
 | 100% | 8 rolls per piece at 80% roll quality, 2 in every substat |
 | 200% | Every roll perfect |
 
-Star Rail runs Fribbels' own benchmark code, so your scores match Fribbels. Genshin runs [gcsim](https://github.com/genshinsim/gcsim) with the same roll budget mapped to five artifacts, so 140% means the same level of investment in both games. Picking another team or rotation changes your damage, not what the percentage measures.
+Star Rail runs the pinned Fribbels engine. Genshin runs [gcsim](https://github.com/genshinsim/gcsim) on a five-artifact budget. A score of 140% means the build covers 40% of the gap between the 100% reference and the estimated ceiling in its own rotation.
 
 **Piece grades.** Each artifact or relic is graded with the Fribbels relic scorer: substats in maximum rolls, times the character's stat weights, against an ideal piece for that slot. Every 5% is one grade. Star Rail uses Fribbels' weights and gives the same grades as Fribbels. Genshin weights are measured on the 100% reference build.
 
-**Same grade, same meaning.** A parity audit on random drops and on real public builds from both games checks that an S or a WTF is about equally rare in each, and that builds with the same pieces get the same benchmark. See [CALIBRATION.md](CALIBRATION.md) for the details and the checks behind them.
+**Inspect your grades.** Click a piece’s Score to see the roll and weight calculation. Relic SPD weight changes Star Rail piece grades independently from combat. See [Calibration](CALIBRATION.md) for limits on comparing games, especially at high scores.
 
 ![Comparing Star Rail and Genshin builds](docs/comparison.png)
 
 ## Data
 
-UID lookups use public showcases through [Enka.Network](https://enka.network/) (Genshin) and [Mihomo](https://mihomo.me/) (Star Rail). For characters that aren't in your showcase, import a GOOD or Fribbels export with **File**. Everything runs locally. BuildVerse doesn't upload your gear.
+UID lookups use [Enka.Network](https://enka.network/) and [Mihomo](https://mihomo.me/). The Mac app processes imported files locally. The hosted site sends imports to the BuildVerse server to simulate them. Only import files you have permission to use.
 
 Unofficial fan project. Character art is the official splash art from the game files, served by Enka.Network and StarRailRes. Game art and trademarks belong to HoYoverse.

@@ -19,7 +19,7 @@ async function simulate(b){
  pending.add(id)
  try{
  await library
- const data=await post('/simulate/'+b.p.game+'/'+b.p.uid,{cid:b.c.id,session:b.p.session,...request})
+ const data=await simulatePost(b,'/simulate/'+b.p.game+'/'+b.p.uid,{cid:b.c.id,session:b.p.session,...request})
  if(JSON.stringify(data.character.gear)!==JSON.stringify(b.c.gear)||JSON.stringify(data.character.weapon)!==JSON.stringify(b.c.weapon)||data.character.rank!==b.c.rank)throw Error('Refresh this UID to load the latest gear.')
  for(const c of b.p.chars)c.member=data.members[c.id]||c.member
  sims.set(id,{...data.sim,account:data.members})
@@ -94,6 +94,7 @@ function diagnostics(b,s){
 }
 function simView(b,compact=false){return simulationPanel(b,result(b),compact)}
 function scoreLabel(s){
+ if(s.estimate!=null)return '≈'+fmt(s.estimate)+'%'
  if(s.score==null)return s.unranked?.startsWith('Below')?'Below 0%':'Unranked'
  return fmt(s.score)+'%'
 }
@@ -110,14 +111,13 @@ function teamIcons(b,s){
 function simulationPanel(b,s,compact){
  const hsr=b.p.game==='hsr'
  if(!s)return '<div class="scorecard loading"><span class="pct">…</span><small>'+(hsr?'Running Fribbels':'Simulating with gcsim')+'</small></div>'
- if(s.error)return '<p class="error">'+esc(s.error)+'</p>'+(compact?'':'<div class="row">'+simPicker(s)+'</div><div class="row"><button data-edit>Edit team</button><button data-reset>Restore preset</button></div>')
+ if(s.error)return '<p class="error">'+esc(s.error)+'</p><button data-retry="'+b.key+'">Retry</button>'+(compact?'':'<div class="row">'+simPicker(s)+'</div><div class="row"><button data-edit>Edit team</button><button data-reset>Restore preset</button></div>')
  const own=hsr?['Combo DMG',short(s.damage)]:['Personal DPS',num(s.actual.damage)]
  const ref=['100% reference',hsr?short(s.benchmark):num(s.benchmark)]
- const card=`<button class="scorecard" data-breakdown="${b.key}" title="Open the benchmark details"><span class="pct">${scoreLabel(s)}</span><span class="grade">${gradeLabel(s)}</span><small>DPS benchmark</small></button>`
+ const card=`<button class="scorecard" data-breakdown="${b.key}" title="Open the benchmark details"><span class="pct">${scoreLabel(s)}</span><span class="grade">${gradeLabel(s)}</span><small>${s.reliability==='preview'?'Rotation preview':'DPS benchmark'}</small></button>`
  const notes=(s.unranked?'<p class="warn">'+esc(s.unranked)+'</p>':'')+(s.notes||[]).map(n=>'<p class="note">'+esc(n)+'</p>').join('')
  if(compact)return card+line(own)+line(ref)+notes+'<div class="party">'+teamIcons(b,s)+'</div>'
- const consWarn=!hsr&&!state.edits?.[b.key]?.actions&&s.presetCons>+loadout(b).rank.slice(1)?'<p class="warn">Rotation written for C'+s.presetCons+'.</p>':''
- return `${card}${line(own)}${line(ref)}${notes}${consWarn}${hsr?'':gearNotes(b,s)}
+ return `${card}${line(own)}${line(ref)}${notes}${hsr?'':gearNotes(b,s)}
  <div class="team"><span>Team</span><div class="party">${teamIcons(b,s)}</div></div>
  ${state.edits?.[b.key]?.actions?'<p class="note">Custom 90s rotation</p>':simPicker(s)}
  <div class="row"><button data-edit>Edit team</button><button data-breakdown="${b.key}">Details</button></div>${roleButtons(s)}`
@@ -128,8 +128,8 @@ function breakdown(key){
  const rotation=hsr?s.rotation.map((r,i)=>[(i+1)+' · '+r.actionType,r.damage]):Object.entries(s.actual.sources).sort((a,b)=>b[1]-a[1])
  const table=items=>items.map(([k,v])=>line([k,num(v)])).join('')
  modal(`<h2>${esc(b.c.name)} · ${hsr?'Fribbels':'gcsim'} · DPS benchmark</h2>
- ${hsr?'':'<p>'+s.team.map(k=>esc(gameData.gi.units[k]?.name||pretty(k))).join(' · ')+'<br>Rotation '+esc(state.edits?.[key]?.actions?'Custom':s.choice)+'</p>'}
- <h3 class="gold">${s.score==null?'Unranked':fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)}</h3><p>${fmt(s.ratio)}% of reference damage · ${esc(loadout(b).name)}</p>${table(rows)}
+ ${hsr?'':'<p>'+s.team.map(k=>esc(gameData.gi.units[k]?.name||pretty(k))).join(' · ')+'<br>Rotation '+esc(s.customRotation||s.choice)+'</p>'}
+ <h3 class="gold">${s.score==null?scoreLabel(s):fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)}</h3><p>${fmt(s.ratio)}% of reference damage · ${esc(loadout(b).name)}</p>${table(rows)}
  ${hsr?`<p>Fribbels compares this build with three anchors on its scale from baseline through benchmark to perfection. It evaluates a fixed combo with max level and traces. Combo damage is not a per-second value.</p>
  ${s.team.map(t=>'<p>'+esc(t.name+' E'+t.characterEidolon+' · '+t.cone+' S'+t.lightConeSuperimposition)+'</p>').join('')}`:
  `<p>Mean personal DPS over ${s.actual.n} trials per build. ${s.unranked||'Approximate 95% sampling range · '+rangeText(s)+'.'} Search and modeling uncertainty are additional.</p>
@@ -156,7 +156,7 @@ async function roleView(b,role){
  const target=$('roleOutput')
  try{
   // Team indices belong to the DPS preset. Only carry explicit team edits across roles.
-  const {sim:s,character}=await post('/simulate/hsr/'+b.p.uid,{cid:b.c.id,session:b.p.session,choice:'default',edit:state.edits?.[b.key],role})
+  const {sim:s,character}=await simulatePost(b,'/simulate/hsr/'+b.p.uid,{cid:b.c.id,session:b.p.session,choice:'default',edit:state.edits?.[b.key],role})
   if(s.error)throw Error(s.error)
   if(s.role!==role||JSON.stringify(character.gear)!==JSON.stringify(b.c.gear))throw Error('Refresh the build and restart the updated server.')
   target.innerHTML='<h3 class="gold">'+(s.score==null?'Unranked':fmt(s.score)+'% · '+esc(s.grade))+'</h3>'+

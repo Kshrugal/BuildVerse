@@ -13,22 +13,51 @@ async function post(path,payload){
  const response=await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
  const data=await response.json().catch(()=>({}))
  if(!response.ok)throw Error(data.error||'The server could not process the request.')
- if(data.error)throw Error(data.error)
+ if(data.error)throw Object.assign(Error(data.error),{expired:data.expired===true})
  return data
 }
+// Retain the selected file in tab memory only. A cold start can drop a
+// server session early. Concurrent comparisons share one restore request.
+const importsByProfile=new Map()
+function releaseImport(pid){
+ const file=importsByProfile.get(pid)
+ if(file)clearTimeout(file.timer)
+ importsByProfile.delete(pid)
+}
+async function simulatePost(b,path,body){
+ try{return await post(path,body)}
+ catch(e){
+  const file=importsByProfile.get(b.pid)
+  if(!e.expired||!file||profiles[b.pid]!==b.p)throw e
+  if(body.session===b.p.session){
+   file.restore??=post('/import/'+b.p.game+'/'+b.p.uid,file.data).then(p=>{
+    if(profiles[b.pid]!==b.p||importsByProfile.get(b.pid)!==file)throw e
+    b.p.session=p.session
+    save()
+   }).finally(()=>{file.restore=null})
+   await file.restore
+  }
+  return post(path,{...body,session:b.p.session})
+ }
+}
 async function importRoster(){
+ await library
+ const limit=gameData.hosted?16:32
  const game=$('game').value,uid=$('uid').value,pid=game+uid
  if(!/^\d{9,10}$/.test(uid)){ $('notice').textContent='Enter the UID this export belongs to first.';$('uid').focus();return }
- modal(`<h2>Import equipped builds</h2><p>${games[game]} · ${uid}</p><p>Choose a ${game==='hsr'?'Fribbels optimizer save':'Genshin Open Object Description (GOOD) export'} in JSON format. Matching characters will update. Other saved characters stay in your roster.</p><p>Only import your own export or one shared with permission. ${gameData?.hosted?'The server reads the file in memory and keeps these builds for this session only. Nothing is saved on the server.':'Processing stays on this Mac.'} Unequipped inventory is excluded.</p><input type="file" id="file" accept=".json,application/json"><p id="report"></p><button class="blue" id="readFile">Import file</button>`)
+ modal(`<h2>Import equipped builds</h2><p>${games[game]} · ${uid}</p><p>Choose a ${game==='hsr'?'Fribbels optimizer save':'Genshin Open Object Description (GOOD) export'} in JSON format. Up to ${limit} MiB. ${gameData.hosted?'This replaces this profile.':'Matching characters will update.'}</p><p>Only import your own export or one shared with permission. ${gameData?.hosted?'This tab can resend the file for up to 12 hours if the server restarts. The roster stays in browser storage. Simulation results can be cached without your UID.':'Processing stays on this Mac.'} Unequipped inventory is excluded.</p><input type="file" id="file" accept=".json,application/json"><p id="report"></p><button class="blue" id="readFile">Import file</button>`)
  $('readFile').onclick=async()=>{
  try{
  const file=$('file').files[0]
  if(!file)throw Error('Choose a JSON file first.')
- if(file.size>32000000)throw Error('The file exceeds 32 MB.')
+ if(file.size>limit*1024*1024)throw Error('The file exceeds '+limit+' MiB.')
  const data=JSON.parse(await file.text())
  $('readFile').disabled=true
  const p=await post('/import/'+game+'/'+uid,data)
+ releaseImport(pid)
+ if(p.session)importsByProfile.set(pid,{data,timer:setTimeout(()=>releaseImport(pid),12*3600*1000)})
  profiles[pid]=p
+ prunePins()
  selection[pid]=p.chars[0].id
  sims.clear();dialog.close();activate(pid)
  $('notice').textContent='Imported '+p.report.loaded+' of '+p.report.total+' characters · '+p.chars.filter(c=>c.origin==='File'&&Object.keys(c.gear).length===slots[game].length&&c.weapon).length+' complete file builds.'
@@ -57,7 +86,7 @@ async function teamEditor(b){
  if(!edit&&!s?.actual&&!s?.members)for(const r of rows)r.owned=true
  while(rows.length<4)rows.push({unit:'',weapon:'',rank:0,refine:1,level:90})
  const prefix=hsr?'E':'C',ref=hsr?'S':'R'
- let manual=!!edit?.actions||!s?.actual,script=edit?.actions||actionsFor()
+ let manual=!!edit?.actions,script=edit?.actions||actionsFor()
  function options(data,selected,filter=()=>true){
  const values=Object.entries(data).filter(([id,x])=>filter(x,id)).sort((a,b)=>a[1].name.localeCompare(b[1].name))
  const inRoster=id=>data===cat.units?account(id):owned.some(m=>m.weapon===id)
@@ -81,9 +110,9 @@ async function teamEditor(b){
  <div class="editline">${portrait(w)}<select data-value="weapon" aria-label="${hsr?'Light cone':'Weapon'} ${i+1}"><option value="">Choose equipment</option>${options(cat.weapons,r.weapon,x=>x.kind===unit?.kind)}</select>
  <select data-value="refine" aria-label="Rank ${i+1}">${numbers(r.refine,1,5,ref)}</select></div>
  ${hsr?'':`<label class="level">Weapon level <input type="number" min="1" max="90" data-value="level" value="${r.level||90}"></label>`}
- <small>${!hsr&&i?(r.owned?'Account artifacts and talents':manual?'Sample build for this character':'Preset artifacts and talents'):i?'Fribbels teammate assumptions':'Imported gear'}${own?.talents?.length&&(!i||r.owned)?' · '+(hsr?'Traces ':'Talents ')+own.talents.join(' / '):''}</small></div>`
+ <small>${!hsr&&i?(r.owned?'Account artifacts and talents':manual||!compatibleRotation(s?.options,rows)?'Sample gear and talents':'Preset artifacts and talents'):i?'Fribbels teammate assumptions':'Imported gear'}${own?.talents?.length&&(!i||r.owned)?' · '+(hsr?'Traces ':'Talents ')+own.talents.join(' / '):''}</small></div>`
  }).join('')}
- ${hsr?'<p>Fribbels uses max-level characters, traces and light cones. Teammate relic stats follow its combat model.</p>':`<label class="manual"><input type="checkbox" id="manual" ${manual?'checked':''}> Custom 90-second rotation</label>${manual?`<p>Use 1 for the lead and 2–4 for teammates. Separate steps with semicolons. Adjust the sample sequence to suit this team. The script repeats against one level 100 target.</p><textarea id="actions" maxlength="500">${esc(script)}</textarea>`:'<p>Uses a gcsim preset written for these four characters. If none exists, a standard skill and burst loop is used. The build and all three references always share the same team and rotation.</p>'}`}
+ ${hsr?'<p>Fribbels uses max-level characters, traces and light cones. Teammate relic stats follow its combat model.</p>':`<label class="manual"><input type="checkbox" id="manual" ${manual?'checked':''}> Custom 90-second preview</label>${manual?`<p>Use 1 for the lead and 2–4 for teammates. Separate steps with semicolons. Adjust the sample sequence to suit this team. The script repeats against one level 100 target.</p><textarea id="actions" maxlength="500">${esc(script)}</textarea>`:'<p>Uses a gcsim preset written for these four characters. If none exists, an estimated rotation is shown without a grade. The build and all three references always share the same team and rotation.</p>'}`}
  ${!hsr&&manual&&compatibleRotation(s?.options,rows)?'<button id="useRotation">Simulate with matching preset rotation</button>':''}
  <div class="applybar"><span id="editError"></span><button class="blue" id="applyTeam">Simulate team</button></div>`
  }
@@ -134,8 +163,8 @@ async function explain(){
  const {grades}=await library
  modal(`<h2>How scores work</h2>
  <p><b>DPS benchmark.</b> Your damage is placed between three builds of the same character, with the same team, rotation, weapon and constellations or eidolons. Only the gear changes.</p>
- <div class="anchors"><span><b>0%</b>Main stats only</span><span><b>100%</b>8 rolls per piece at 80% quality</span><span><b>200%</b>Every roll perfect</span></div>
- <p>Star Rail runs Fribbels’ own benchmark. Genshin runs gcsim with Fribbels’ roll budget mapped to five artifacts, so a percentage means the same investment in both games. Picking another team or rotation changes your damage, not the meaning of the score.</p>
+ <div class="anchors"><span><b>0%</b>Main stats only</span><span><b>100%</b>8 rolls per piece at 80% quality</span><span><b>200%</b>Optimized maximum rolls</span></div>
+ <p>Star Rail runs Fribbels’ own benchmark. Genshin runs gcsim with Fribbels’ roll budget mapped to five artifacts. In either game, 140% is 40% of the damage gap from the reference to the estimated ceiling. Equal scores do not establish equal farming effort.</p>
  <div class="scale">${grades.map(([n,k])=>'<span><b>'+k+'</b>'+n+'%</span>').join('')}</div>
  <p class="muted">Below the lowest grade Fribbels shows “?”. Genshin results also depend on how well the gcsim rotation matches your play.</p><button id="gearHelp">How piece grades work</button>`)
  $('gearHelp').onclick=()=>{dialog.close();gearHelp()}

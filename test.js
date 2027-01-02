@@ -77,3 +77,35 @@ assert.equal(match(presets,party),undefined)
  }
  console.log('Cross-game grade parity checks passed')
 }
+
+{
+ const S=require('./public/score.js')
+ const original={...weights,SPD:1}
+ const scores=priority=>S.summary('hsr',{gear},S.speedWeights(original,priority)).scores.map(fmt)
+ assert.deepEqual(scores(0),result.scores.map(fmt))
+ assert.deepEqual(scores(1),scores(undefined))
+ assert.equal(original.SPD,1)
+ assert.equal(scores(1)[1],'85.3')
+ assert.equal(scores(0)[1],'60.6')
+ const app=require('node:fs').readFileSync('public/app.js','utf8')
+ const state={pinned:['p:1','p:2','other:2']},profiles={p:{chars:[{id:'2'}]}}
+ new Function('state','profiles',app.slice(app.indexOf('function prunePins'),app.indexOf('let comparing=false')))(state,profiles)
+ assert.deepEqual(state.pinned,['p:2'])
+ console.log('SPD and replaced roster checks passed')
+}
+async function coldStart(){
+ const p={game:'gi',uid:'123456789',session:'old'},b={pid:'p',p}
+ let uploads=0
+ const mock=async(path,data)=>{
+  if(path.startsWith('/import/')){uploads++;return {session:'new'}}
+  if(data.session==='old')throw Object.assign(Error('expired'),{expired:true})
+  return data.session
+ }
+ const src=editor.slice(editor.indexOf('const importsByProfile'),editor.indexOf('async function importRoster'))
+ const api=new Function('profiles','post','save',src+';return {simulatePost,importsByProfile}')({p},mock,()=>{})
+ api.importsByProfile.set('p',{data:{}})
+ const requests=[1,2].map(()=>api.simulatePost(b,'/simulate/gi/123456789',{session:'old'}))
+ assert.deepEqual(await Promise.all(requests),['new','new'])
+ assert.equal(uploads,1)
+}
+coldStart().catch(e=>{console.error(e);process.exitCode=1})

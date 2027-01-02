@@ -13,6 +13,10 @@ const grades='F F+ D D+ C C+ B B+ A A+ S S+ SS SS+ SSS SSS+ WTF WTF+ AEON'.split
 // Five points per grade. AEON needs verified perfect data in Fribbels, so it stops at WTF+ here.
 const grade=n=>n==null||n<=0?'?':grades[Math.min(17,Math.floor(n/5))]
 const flatOf={HP:'HP%',ATK:'ATK%',DEF:'DEF%'}
+function speedWeights(weights,priority){
+ if(priority!==0&&priority!==1)return weights
+ return {...weights,SPD:priority}
+}
 function statWeight(weights,k){
  return flatOf[k]?(weights[flatOf[k]]||0)*.4:weights[k]||0
 }
@@ -25,16 +29,22 @@ function idealScore(game,main,weights){
  const ideal=6*best[0]+best[1]+best[2]+best[3]
  return ideal>0?ideal:null
 }
-function potential(game,piece,weights,slot,mains){
- if(!piece)return 0
+function pieceDetail(game,piece,weights,slot,mains){
  const max=maxima[game]
  let main=piece[3][0]
  // A wrong main stat is compared with the ideal piece for the slot's best main stat.
  if(!mainIsUseful(game,slot,main,weights,mains)&&mains?.[slot]?.length)main=mains[slot][0]
  const ideal=idealScore(game,main,weights)
  if(!ideal)return null
- const value=piece[4].reduce((sum,[k,,count,v,units])=>sum+(units??(v/max[k]||0))*statWeight(weights,k),0)
- return Math.min(100,100*value/ideal)
+ const lines=piece[4].map(([stat,,,v,units])=>{
+  const rolls=units??(v/max[stat]||0),weight=statWeight(weights,stat)
+  return {stat,rolls,weight,points:100*rolls*weight/ideal}
+ })
+ return {main,ideal,lines,score:Math.min(100,lines.reduce((sum,l)=>sum+l.points,0))}
+}
+function potential(game,piece,weights,slot,mains){
+ if(!piece)return 0
+ return pieceDetail(game,piece,weights,slot,mains)?.score??null
 }
 function rating(game,piece,score,weights,slot,mains){
  if(!piece||score==null)return '?'
@@ -49,4 +59,4 @@ function summary(game,c,weights,mains){
  return {scores,ratings,total}
 }
 const fmt=n=>n==null?'—':(Math.floor(n*10+0.0001)/10).toFixed(1)
-if(typeof module!=='undefined')module.exports={maxima,grade,potential,rating,summary,fmt,statWeight}
+if(typeof module!=='undefined')module.exports={speedWeights,maxima,grade,potential,rating,summary,fmt,statWeight}

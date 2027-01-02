@@ -7,6 +7,13 @@ const presets={'ATK / CRIT':{'CRIT Rate':1,'CRIT DMG':1,'ATK%':.75},'HP / CRIT':
 let state=JSON.parse(localStorage.getItem('buildverse1')||'{"profiles":{},"selection":{},"pinned":[],"prefs":{}}')
 const {profiles,selection,prefs}=state
 for(const k in state.teams)if(state.teams[k]==='custom')delete state.teams[k]
+function prunePins(){
+ state.pinned=state.pinned.filter(k=>{
+  const [pid,id]=k.split(':')
+  return profiles[pid]?.chars.some(c=>c.id===id)
+ })
+}
+prunePins()
 let comparing=false
 const save=()=>{try{localStorage.setItem('buildverse1',JSON.stringify(state))}catch{$('notice').textContent='Browser storage full. Changes will last for this tab only.'}}
 function build(key){
@@ -17,7 +24,8 @@ function build(key){
  // Ideal main stats per slot: Fribbels metadata for Star Rail, the 100% reference build for Genshin.
  const mains=p.game==='hsr'?gameData?.hsrMains?.[unit]:sim?.mains&&{2:[statLabel(sim.mains[2])],3:[statLabel(sim.mains[3])],4:[statLabel(sim.mains[4])]}
  const pref=prefs[key]||{label:'Auto',weights:auto||{}}
- return {p,c,key,pid,...pref,...summary(p.game,c,pref.weights,mains)}
+ const weights=p.game==='hsr'?speedWeights(pref.weights,state.speed?.[key]):pref.weights
+ return {p,c,key,pid,...pref,weights,mains,...summary(p.game,c,weights,mains)}
 }
 const current=()=>state.pid+':'+selection[state.pid]
 function activate(pid){
@@ -39,9 +47,10 @@ async function load(e){
  if(!response.ok)throw Error('Could not load this UID. Check the game and UID, or retry when the profile service is available.')
  const p=await response.json()
  if(!p.chars.length)throw Error('No visible characters. Enable your public character showcase and character details in game.')
+ releaseImport(pid)
  profiles[pid]=p
  if(!p.chars.some(c=>c.id===selection[pid]))selection[pid]=p.chars[0].id
- state.pinned=state.pinned.filter(k=>!k.startsWith(pid+':')||p.chars.some(c=>pid+':'+c.id===k))
+ prunePins()
  activate(pid)
  }catch(err){$('notice').textContent=err.message}
  finally{$('load').disabled=false}
@@ -65,12 +74,26 @@ function gearCard(b,i){
  const {p,c,scores}=b,r=c.gear[i],slot=slots[p.game][i]
  if(!r)return '<div class="piece empty">'+slot+'<small>Empty</small></div>'
  const rating=b.ratings[i]
- return `<div class="piece" title="${esc(slot+' · '+r[2]+' · '+r[5]+'★')}"><div class="piecehead">${img(r[0])}<span>${esc(slot)}<small>${esc(r[2])}</small></span><b>+${r[1]}</b></div>${line(r[3],'main')}<div class="subs">${r[4].map(s=>line(s)).join('')}</div><div class="piecescore"><span>Score</span><b>${scores[i]==null?'—':fmt(scores[i])}</b><em class="g${rating.replace('+','p').replace('?','q')}">${rating}</em></div></div>`
+ return `<div class="piece" title="${esc(slot+' · '+r[2]+' · '+r[5]+'★')}"><div class="piecehead">${img(r[0])}<span>${esc(slot)}<small>${esc(r[2])}</small></span><b>+${r[1]}</b></div>${line(r[3],'main')}<div class="subs">${r[4].map(s=>line(s)).join('')}</div><div class="piecescore"><button class="explainPiece" data-piece="${i}" title="Show score calculation">Score</button><b>${scores[i]==null?'—':fmt(scores[i])}</b><em class="g${rating.replace('+','p').replace('?','q')}">${rating}</em></div></div>`
+}
+function explainPiece(b,i){
+ const piece=b.c.gear[i],d=pieceDetail(b.p.game,piece,b.weights,i,b.mains)
+ if(!d)return gearHelp()
+ const rows=d.lines.map(l=>'<tr><td>'+esc(l.stat)+'</td><td>'+l.rolls.toFixed(2)+'</td><td>'+l.weight.toFixed(2)+'</td><td>'+l.points.toFixed(2)+'</td></tr>').join('')
+ modal('<h2>'+esc(slots[b.p.game][i])+' · '+scoreText(b.scores[i],b.ratings[i])+'</h2>'+
+ '<table class="timing"><thead><tr><th>Stat</th><th>Max rolls</th><th>Weight</th><th>Points</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+ '<p>Each stat earns 100 × maximum-roll equivalents × weight ÷ '+d.ideal.toFixed(2)+'. That denominator is the ideal weighted total for '+esc(d.main)+'. The result is capped at 100.</p>'+
+ (b.ratings[i]==='?'?'<p>Only five-star pieces with a useful main stat receive a letter grade.</p>':'')+
+ '<p>Changing weights affects piece grades only. The damage simulation uses equipped stats.</p>')
 }
 function sets(c){
  const sets=new Map()
  for(const r of Object.values(c.gear))sets.set(r[2],[r[0],(sets.get(r[2])?.[1]||0)+1])
  return [...sets].map(([k,[src,n]])=>`<div class="set">${img(src)}<span>${esc(k)}</span><b>×${n}</b></div>`).join('')
+}
+function speedPicker(key){
+ const selected=state.speed?.[key]??'auto'
+ return '<label class="speed" title="Changes relic grades only. Combat speed stays equipped.">Relic SPD weight <select id="speed">'+[['auto','Auto'],[1,'100%'],[0,'0%']].map(([v,label])=>'<option value="'+v+'" '+(selected===v?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'
 }
 function substatPanel(b){
  const {p,c,total,label}=b
@@ -134,7 +157,7 @@ function ruler(b){
  if(!s||s.score==null)return ''
  const pos=v=>Math.max(0,Math.min(100,v/2))
  const ticks=[[0,'0%'],[40,'F'],[60,'C'],[80,'A'],[90,'S'],[100,'SS'],[113,'SSS'],[130,'WTF'],[150,''],[200,'200%']]
- return `<section class="card ruler"><div class="rulerhead"><b>DPS benchmark scale</b><small>0% main stats only · 100% eight useful rolls per piece at 80% quality · 200% every roll perfect</small></div>
+ return `<section class="card ruler"><div class="rulerhead"><b>DPS benchmark scale</b><small>0% main stats only · 100% eight rolls per piece at 80% quality · 200% optimized maximum rolls</small></div>
  <div class="bar"><div class="fill"></div>${ticks.map(([v,l])=>`<span class="tick" style="left:${pos(v)}%"><i></i><small>${l}</small></span>`).join('')}<span class="marker" style="left:${pos(s.score)}%"><b>${fmt(s.score)}% · ${gradeLabel(s)}</b></span></div></section>`
 }
 function showcase(b){
@@ -149,7 +172,7 @@ function showcase(b){
  <div class="card statcol">${header(b)}
  ${lead?'<p class="note">Simulating '+esc(w?.[1]||'no weapon')+' '+esc(w?.[2]||'')+'. Stats below are imported.</p>':''}<div class="statlist">${statRows(b)}</div>
  ${p.game==='gi'&&c.member?.talents?'<small class="muted talents">Talents '+c.member.talents.join(' / ')+'</small>':''}
- <div class="panel">${mode==='dps'?simView(b):substatPanel(b)}</div></div>
+ <div class="panel">${p.game==='hsr'?speedPicker(key):''}${mode==='dps'?simView(b):substatPanel(b)}</div></div>
  <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece rolls"><div class="piecehead"><span>Roll count<small>Across all five artifacts</small></span></div><div class="subs">'+rollLines(c)+'</div></div>':''}</div>
  </div>
  ${mode==='dps'?ruler(b):''}`
@@ -202,6 +225,12 @@ function render(){
  })
  if($('rotation'))$('rotation').onchange=e=>{
  selectTeam(current(),e.target.value)
+ }
+ if($('speed'))$('speed').onchange=e=>{
+ state.speed??={}
+ if(e.target.value==='auto')delete state.speed[current()]
+ else state.speed[current()]=Number(e.target.value)
+ render()
  }
  if($('preset'))$('preset').onchange=e=>{
  const label=e.target.value
@@ -257,6 +286,8 @@ async function exportCard(){
  wrap.className='exportwrap';wrap.style.width=node.offsetWidth+40+'px'
  const clone=node.cloneNode(true);wrap.append(clone)
  const ruler=document.querySelector('.ruler');if(ruler)wrap.append(ruler.cloneNode(true))
+ const speed=wrap.querySelector('.speed')
+ if(speed)speed.textContent='Relic SPD weight · '+Math.round(100*(build(current()).weights.SPD||0))+'%'
  wrap.querySelectorAll('.artedit,.row,.picker,.roles,details').forEach(x=>x.remove())
  await Promise.all([...wrap.querySelectorAll('img')].map(async im=>{
   try{im.src=await toData(im.getAttribute('src'))}
@@ -300,6 +331,7 @@ function weights(){
  $('apply').onclick=()=>{
  const w=Object.fromEntries([...document.querySelectorAll('[data-stat]')].map(s=>[s.dataset.stat,+s.value]))
  if(!Object.values(w).some(Boolean))return alert('Select at least one nonzero weight.')
+ delete state.speed?.[b.key]
  prefs[b.key]={label:'Custom',weights:w};dialog.close();render()
  }
 }
@@ -309,6 +341,8 @@ $('screen').onclick=e=>{
  const d=e.target.closest('button')?.dataset
  if(!d)return
  if('edit'in d)return teamEditor(build(current())).catch(e=>$('notice').textContent=e.message)
+ if(d.piece!=null)return explainPiece(build(current()),Number(d.piece))
+ if(d.retry){sims.delete(simKey(build(d.retry)));return render()}
  if(d.role)return roleView(build(current()),d.role)
  if('reset'in d){delete state.leads?.[current()];delete state.edits?.[current()];delete state.teams?.[current()];sims.clear();return render()}
  if('scale'in d)return explain()
@@ -326,14 +360,15 @@ $('screen').onclick=e=>{
  if('home'in d)return $('home').click()
  if('board'in d)return $('compare').click()
  if('new'in d){$('notice').textContent='';$('uid').value='';$('game').value=profiles[state.pid]?.game==='hsr'?'gi':'hsr';$('uid').focus();return}
- if('refresh'in d){sims.clear();activate(state.pid);return load()}
+ if('refresh'in d){sims.clear();activate(state.pid);return profiles[state.pid].session?importRoster():load()}
  if(d.pin){
  state.pinned=state.pinned.includes(d.pin)?state.pinned.filter(k=>k!==d.pin):[...state.pinned,d.pin]
  }
  if('remove'in d&&confirm('Remove this profile, local roster and saved comparisons from this '+(gameData?.hosted?'browser':'Mac')+'?')){
  const id=state.pid
  post('/forget/'+profiles[id].game+'/'+profiles[id].uid,{}).catch(e=>$('notice').textContent=e.message)
- for(const map of [state.edits,state.teams,state.leads])for(const key of Object.keys(map||{}))if(key.startsWith(id+':'))delete map[key]
+ releaseImport(id)
+ for(const map of [state.edits,state.teams,state.leads,state.speed])for(const key of Object.keys(map||{}))if(key.startsWith(id+':'))delete map[key]
  sims.clear()
  delete profiles[id];delete selection[id];delete state.studyIds?.[id];delete state.autoBoards?.[id]
  for(const k in prefs)if(k.startsWith(id+':'))delete prefs[k]
@@ -350,6 +385,7 @@ async function restore(){
   const fresh=await fetch('/saved/'+p.game+'/'+p.uid).then(r=>r.json()).catch(()=>null)
   if(fresh?.chars?.length&&profiles[id]===p)profiles[id]=fresh
  }
+ prunePins()
  if(state.pid)activate(state.pid)
 }
 // Open a profile from a link: /?game=gi&uid=123456789&char=Raiden%20Shogun
@@ -399,7 +435,7 @@ async function exportBoard(){
  slots[b.p.game].forEach((k,j)=>{
  text(k,22,218+j*32);text(b.c.gear[j]?scoreText(b.scores[j],b.ratings[j]):'Empty',314,218+j*32,16,'white','right')
  })
- text(b.label+' weights',22,425,18,'#ffcf97')
+ text(b.label+' weights' + (b.p.game==='hsr'?' · SPD '+Math.round(100*(b.weights.SPD||0))+'%':''),22,425,18,'#ffcf97')
  Object.entries(b.weights).filter(x=>x[1]).forEach(([k,v],j)=>{
  text(k,22,459+j*26);text(v,314,459+j*26,16,'white','right')
  })

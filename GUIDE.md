@@ -11,7 +11,7 @@ Pick a profile on the left of the top bar and a character from the roster next t
 
 Under the card, the **DPS benchmark scale** shows where your build sits between 0% and 200%, with the grade thresholds Fribbels uses. **Save image** exports the card and scale as a PNG.
 
-Switch between **DPS benchmark** and **Substat grades** above the showcase. Substat grades shows the average piece score, your sets and the stat weights. Pick a weights preset or set your own with **Edit weights**.
+Click **Score** on any piece to inspect each substat’s points. **Relic SPD weight** is saved per Star Rail character and profile. Auto respects the active weights. 100% counts SPD at full value and 0% ignores SPD substats. Neither changes actual speed or the DPS benchmark. **Substat grades** offers presets and custom weights.
 
 ## Teams and rotations
 
@@ -19,11 +19,11 @@ The benchmark always uses the team in the card.
 
 - **Rotation** lists the Fribbels team presets (Star Rail) or gcsim rotations (Genshin) for the character. Picking one reruns the benchmark.
 - **Edit team** changes teammates, their constellations or eidolons and their weapons, and the lead's weapon. **Use account builds** loads teammates from your imported roster.
-- In Genshin, swapping teammates picks a gcsim preset written for those four characters. If none exists, a standard skill and burst loop is used. You can also write your own 90-second rotation. The references always use the same team and actions, so the score still measures your gear, like a custom team in Fribbels.
+- Genshin prioritizes presets that match all four characters and their constellations. Other teams use a 90-second preview with character-specific actions where available. Custom scripts and generated rotations use the equipped lead set for each reference. Imported teammates keep their gear and talents. Missing builds use samples chosen by constellation, role, teammate overlap and weapon.
 
 The 0%, 100% and 200% references always run with your team, so a stronger team raises your damage and the references together. **Details** shows the teammate impact: how much your lead's damage changes with the preset's teammates.
 
-Energy or cooldown waits reported by gcsim, and presets written for a higher constellation, show as notes under the score: they affect your build and the references alike. A Genshin build is only unranked when an artifact is missing, the sampling range is too wide, or the references overlap. The card says which in one line.
+A preview can show an approximate percentage without a letter grade or comparison placement. A preset that assumes higher constellations, overlapping targets, or energy and stamina waits above 5% of any run also loses its grade. The 5% threshold is a BuildVerse safeguard. Choose **Details** to inspect the run or **Retry** after a temporary error.
 
 ## Details
 
