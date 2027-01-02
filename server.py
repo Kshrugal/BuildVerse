@@ -126,14 +126,17 @@ profiles=TTLCache(3600,256 if hosted else 64,True)
 sims=TTLCache(6*3600,512,True)
 sessions=TTLCache(12*3600,400,True)
 images=TTLCache(24*3600,600)
-engine_slots=EngineQueue(int(os.environ.get('BUILDVERSE_SIM_SLOTS','2')),6,60) if hosted else EngineQueue(2,10**6,None)
+# One queue per game, so a long Genshin sim never holds up Star Rail. BUILDVERSE_SIM_SLOTS sets
+# the runs per game; Cloud Run uses 1 with GOMAXPROCS=1 to keep CPU low enough to keep serving pages.
+slots=int(os.environ.get('BUILDVERSE_SIM_SLOTS','2'))
+engine_slots={game:EngineQueue(slots,3,180) if hosted else EngineQueue(2,10**6,None) for game in ('gi','hsr')}
 def simulate(game,packed,choice,role='dps'):
     key=hashlib.sha256(json.dumps([game,packed,choice,role]).encode()).hexdigest()
     hit=sims.get(key)
     if hit is not None:return hit
     c,raw,edit=json.loads(packed)
     try:
-        with engine_slots:
+        with engine_slots[game]:
             try:
                 out=combat.starrail(raw,choice,edit,role) if game=='hsr' else combat.gi(c,raw,choice,edit)
             except combat.Unsupported as e:out=dict(error=str(e))

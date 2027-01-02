@@ -12,8 +12,9 @@ gcloud builds submit --project="$PROJECT" --region="$REGION" --config=cloudbuild
   --service-account="projects/$PROJECT/serviceAccounts/buildverse-build@$PROJECT.iam.gserviceaccount.com" \
   --gcs-source-staging-dir="gs://${PROJECT}_cloudbuild/source"
 # One instance at most, scale to zero, CPU only while serving. Concurrency 20 covers
-# page and image requests; engine runs are limited to 2 at a time inside the server.
+# page and image requests. Cloud Run stops routing to an instance whose CPU is pegged, so
+# the server runs one sim per game and gcsim uses one thread (GOMAXPROCS=1).
 gcloud run deploy buildverse --project="$PROJECT" --region="$REGION" --image="$IMAGE" \
   --service-account="buildverse-run@$PROJECT.iam.gserviceaccount.com" \
   --max-instances=1 --min-instances=0 --cpu=2 --memory=2Gi --timeout=300 --concurrency=20 \
-  --cpu-throttling --execution-environment=gen2 --set-env-vars=BUILDVERSE_HOSTED=1
+  --cpu-throttling --execution-environment=gen2 --set-env-vars=BUILDVERSE_HOSTED=1,BUILDVERSE_SIM_SLOTS=1,GOMAXPROCS=1

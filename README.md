@@ -27,7 +27,7 @@ In hosted mode:
 - Profiles, pinned comparisons and edits stay in your browser. Nothing a visitor sends is written to disk, and `/saved` and `/forget` do nothing.
 - Imported GOOD or Fribbels files (up to 16 MB) are read in memory. The roster is kept for 12 hours under a random per-browser session key, so friends importing the same UID never see or overwrite each other.
 - Each gcsim run gets its own temporary folder, and caches are keyed by the full request and hand out copies.
-- Per-IP rate limits, a queue of two engine runs at a time (six more may wait), short-lived caches for Enka, Mihomo and sim results, gzip, security headers and generic error messages.
+- Per-IP rate limits, one engine run per game at a time on Cloud Run (a few more may wait), short-lived caches for Enka, Mihomo and sim results, gzip, security headers and generic error messages.
 
 To deploy by hand: `PROJECT=buildverse-kuzv74 ./cloudrun-deploy.sh` builds the image with Cloud Build and rolls it out with the limits above.
 
