@@ -132,6 +132,9 @@ function render(){
  $('compare').textContent='Compare'+(state.pinned.length?' · '+state.pinned.length:'')
  const lastScroll=document.querySelector('.roster')?.scrollLeft||0
  $('screen').innerHTML=comparing?board():state.pid?showcase(build(current())):'<p>Enter a UID above to load a public character showcase.</p>'
+ // Blurred official splash behind the page, as in the Fribbels showcase.
+ const splash=!comparing&&document.querySelector('.art img')
+ document.body.style.setProperty('--art',splash?'url("'+splash.getAttribute('src')+'")':'none')
  const strip=document.querySelector('.roster')
  if(strip){strip.scrollLeft=lastScroll;const a=strip.querySelector('.selected');if(a&&(a.offsetLeft+a.offsetWidth>strip.clientWidth+lastScroll||a.offsetLeft<lastScroll))strip.scrollLeft=a.offsetLeft-strip.clientWidth/2}
  if(state.pid)(comparing?state.pinned:[current()]).forEach(k=>{
@@ -149,6 +152,17 @@ function render(){
  }
 }
 const dialog=document.querySelector('dialog')
+// Gentle parallax on the splash art. Motion is skipped when reduced motion is preferred.
+document.addEventListener('pointermove',e=>{
+ const a=e.target.closest?.('.art');if(!a||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const r=a.getBoundingClientRect()
+ a.style.setProperty('--px',((e.clientX-r.left)/r.width-.5)*-14+'px')
+ a.style.setProperty('--py',((e.clientY-r.top)/r.height-.5)*-10+'px')
+})
+document.addEventListener('pointerout',e=>{
+ const a=e.target.closest?.('.art')
+ if(a&&!a.contains(e.relatedTarget)){a.style.removeProperty('--px');a.style.removeProperty('--py')}
+})
 dialog.onclose=()=>{if(dialog.open)return;dialog.classList.remove('wide');$('modal').oninput=$('modal').onchange=$('modal').onclick=null}
 $('fileImport').onclick=importRoster
 $('help').onclick=explain

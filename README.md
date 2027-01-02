@@ -38,4 +38,4 @@ See [CALIBRATION.md](CALIBRATION.md) for the details and the checks behind them.
 
 UID lookups use public showcases through [Enka.Network](https://enka.network/) (Genshin) and [Mihomo](https://mihomo.me/) (Star Rail). For characters that aren't in your showcase, import a GOOD or Fribbels export with **File**. Everything runs locally. BuildVerse doesn't upload your gear.
 
-Unofficial fan project. Game art and trademarks belong to HoYoverse.
+Unofficial fan project. Character art is the official splash art from the game files, served by Enka.Network and StarRailRes. Game art and trademarks belong to HoYoverse.

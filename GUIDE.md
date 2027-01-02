@@ -4,7 +4,7 @@
 
 Pick a profile on the left of the top bar and a character from the roster next to it. The showcase has three parts:
 
-- **Artwork and weapon.** Official character art and the equipped weapon or light cone.
+- **Artwork and weapon.** Official character art and the equipped weapon or light cone. Art comes from the game files mirrored by Enka.Network (Genshin splash art) and StarRailRes (Star Rail portraits). Neither game ships animated versions of these, so the static art gets a gentle float and follows the pointer slightly. Reduced motion in system settings turns this off.
 - **Stats and score.** In-game stats from the showcase, then the DPS benchmark card with your damage, the 100% reference, the team and the rotation.
 - **Pieces.** Each artifact or relic with its main stat, substats, roll count (the › marks) and its grade. Genshin also shows how many rolls went into each stat.
 
