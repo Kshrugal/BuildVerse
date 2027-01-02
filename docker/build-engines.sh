@@ -50,6 +50,6 @@ cp -r fribbels/public/assets/icon fribbels/public/assets/image "$OUT/engines/fri
 # Bare imports left in the bundle, plus their dependencies.
 ROOTS=$(grep -oE "^import .* from \"[^\".][^\"]*\"" fribbels/.leaderboard-build/runLeaderboard.js | sed -E 's/.*from "([^"]+)"/\1/' | grep -v '^node:' | sed -E 's|^((@[^/]+/)?[^/]+).*|\1|' | sort -u)
 node "$SRC/docker/runtime-modules.js" deps/node_modules "$OUT/engines/node_modules" $ROOTS
-for d in ui/packages/ui/src/data pkg/shortcut scripts/golden/configs; do
+for d in ui/packages/ui/src/data pkg/shortcut scripts/golden/configs internal/characters; do
   mkdir -p "$OUT/engines/gcsource/$d" && cp -r gcsource/$d/. "$OUT/engines/gcsource/$d/"
 done

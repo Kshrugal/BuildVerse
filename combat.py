@@ -1,4 +1,4 @@
-import json, re, subprocess, tempfile, shutil, math, benchmark
+import json, re, subprocess, tempfile, shutil, math, functools, benchmark
 from pathlib import Path
 from collections import Counter, defaultdict
 
@@ -206,7 +206,7 @@ def gi(c,raw,choice,edit=None):
             reason=None
             notes=[]
             if auto:
-                notes.append('No preset rotation for this team. A standard skill and burst loop is used for the build and all references.')
+                notes.append('No preset rotation for this team. A standard rotation is used for the build and all references: teammates use skill and burst when ready, and the lead attacks in between.')
             elif edit.get('actions'):
                 notes.append('Custom rotation. The references use the same actions.')
             elif preset_cons(data)>a['build'].get('cons',0):
@@ -229,6 +229,41 @@ def gi(c,raw,choice,edit=None):
     raise Unsupported('No matching simulation preset.')
 
 DEFAULT_ACTIONS='2 skill, burst; 3 skill, burst; 4 skill, burst; 1 skill, burst, attack:4'
+@functools.cache
+def stances():
+    """Skills and bursts that change a character's own attacks, read from the gcsim source:
+    the ability adds a status that the character's attack or charge code checks.
+    Maps character key -> {'skill'|'burst': status key}."""
+    out={}
+    source=gc/'internal/characters'
+    if not source.is_dir():return out
+    for d in sorted(source.iterdir()):
+        cfg=d/'config.yml'
+        if not cfg.is_file():continue
+        name=re.search(r'(?m)^name:\s*(\w+)',cfg.read_text())
+        code={f.name:f.read_text() for f in d.glob('*.go') if not f.name.endswith('_test.go')}
+        consts=dict(re.findall(r'\b(\w+)\s*=\s*"([^"]+)"','\n'.join(code.values())))
+        attacks=code.get('attack.go','')+code.get('charge.go','')
+        for ability in ('skill','burst'):
+            for key in re.findall(r'\bc\.AddStatus\((\w+),',code.get(ability+'.go','')):
+                if name and key in consts and re.search(r'\b'+key+r'\b',attacks):
+                    out.setdefault(name[1],{})[ability]=consts[key]
+                    break
+    return out
+def generic_rotation(lead,mates):
+    """Priority loop for teams without a preset: teammates swap in for skill and burst when
+    they are ready, the lead uses its own when ready and otherwise keeps attacking, so
+    nobody idles waiting for energy. A skill or burst that changes the lead's attacks is
+    followed by attacks until its status ends."""
+    lines=['active '+lead+';','while 1 {']
+    for unit in mates:
+        lines+=[f'  if .{unit}.skill.ready {{ {unit} skill; }}',f'  if .{unit}.burst.ready {{ {unit} burst; }}']
+    def use(ability):
+        status=stances().get(lead,{}).get(ability)
+        hold=f' while .{lead}.status.{status} > 0 {{ {lead} attack; }}' if status else ''
+        return f'  if .{lead}.{ability}.ready {{ {lead} {ability};{hold} }}'
+    lines+=[use('skill'),use('burst'),f'  {lead} attack;','}']
+    return '\n'.join(lines)+'\n'
 # Cooldown waits are normal in any rotation and are not shown.
 WAIT_NOTES=dict(insufficient_energy='some bursts wait for energy',insufficient_stamina='some actions wait for stamina',target_overlap='targets overlap')
 
@@ -267,6 +302,8 @@ def custom_gi(name,base,clean,team,edit):
             if row.get('source'):clean+=row['source']
             else:clean+='\n'.join(re.findall(r'(?im)^\s*'+unit+r'\s+(?:char|add)\s*[^;]*;',templates[unit][0][3]))+'\n'
             clean=change(clean,row)
+        if edit['actions']==DEFAULT_ACTIONS:
+            return base,clean+generic_rotation(names[0],names[1:]),names
         seq=[]
         for step in edit['actions'].split(';'):
             if not step.strip():continue
