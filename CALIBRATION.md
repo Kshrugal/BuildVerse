@@ -1,5 +1,7 @@
 # How scores are calibrated
 
+[HP follow-up](HP_CHECK.md) · The v0.13 search reduced the original HP gap from 5.94 to 4.84 points. A separate check with matched stat allocations measured 0.86 points. The original audit below describes v0.12.
+
 The games share a benchmark scale. At 140%, the lead has covered 40% of the damage interval from the reference to the estimated ceiling. This definition does not imply equal resources, time or rarity.
 
 [Expanded validation](MIXED_GEAR.md) — The updated controlled grid reached 140% at an estimated 6.45 useful rolls per artifact and 6.53 per relic. This small ATK/CRIT comparison uses the best of five tested splits. Mixed gear and other roles can differ substantially.
