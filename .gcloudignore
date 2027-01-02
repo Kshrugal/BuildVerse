@@ -1,0 +1,9 @@
+.git
+.github
+.cache
+.DS_Store
+__pycache__
+engines
+node_modules
+docs
+*.command
