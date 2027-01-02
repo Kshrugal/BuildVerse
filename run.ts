@@ -9,6 +9,7 @@ import {ScoringConfigType} from 'types/metadata'
 import {prepareOrchestrator,executeOrchestrator,resolveSimulationMetadata} from 'lib/simulations/orchestrator/runDpsScoreBenchmarkOrchestrator'
 import {getSimScoreGrade} from 'lib/scoring/dpsScore'
 import {getGameMetadata} from 'lib/state/gameMetadata'
+import {RelicScorer} from 'lib/relics/scoring/relicScorer'
 Metadata.initialize()
 if(process.argv[2]==="mains"){console.log(JSON.stringify(Object.fromEntries(Object.entries(getGameMetadata().characters).map(([id,c])=>[id,Object.fromEntries(['Body','Feet','PlanarSphere','LinkRope'].map((part,i)=>[i+2,(c.scoringMetadata?.parts?.[part]||[]).map(s=>s.replace(/ Boost$/,''))]))]))));process.exit(0)}
 if(process.argv[2]==="weights"){console.log(JSON.stringify(Object.fromEntries(Object.entries(getGameMetadata().characters).map(([id,c])=>[id,c.scoringMetadata?.stats]))));process.exit(0)}
@@ -34,6 +35,11 @@ if(raw.team)simulation.teammates=raw.team.map(t=>({characterId:t.unit,lightCone:
 if(raw.saved)for(const item of raw.saved){
  const relic=RelicAugmenter.augment(item)
  if(relic)character.equipped[relic.part]=relic
+}
+if(process.argv[2]==='relics'){
+ // Fribbels' own relic grades for the equipped set, used to check score.js.
+ console.log(JSON.stringify(Object.values(character.equipped).map(r=>{const s=RelicScorer.scoreCurrentRelic(r,character.id);return {part:r.part,percent:s.percentScore,rating:s.rating}})))
+ process.exit(0)
 }
 if(Object.keys(character.equipped).length!==6)throw Error('Incomplete relics')
 const o=prepareOrchestrator(character,{configType,simulation},character.equipped,{})

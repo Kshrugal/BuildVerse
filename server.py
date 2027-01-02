@@ -14,6 +14,13 @@ items=json.loads((root/'items.json').read_text())
 chars=json.loads((root/'characters.json').read_text())
 labels=dict(hp='HP',atk='ATK',defense='DEF',spd='SPD',crit_rate='CRIT Rate',crit_dmg='CRIT DMG',effect_hit='Effect Hit Rate',effect_res='Effect RES',break_dmg='Break Effect')
 labels['def']=labels.pop('defense')
+def hsr_gear(relics):
+    def aff(s):
+        k=s['field']
+        name=labels.get(k,s['name'].replace(' Boost',''))
+        if k in ('hp','atk','def') and s['percent']: name+='%'
+        return [name,s['display'],s.get('count',0),s['value']*(100 if s['percent'] else 1)]
+    return {r['type']-1:[r['icon'],r['level'],r['set_name'],aff(r['main_affix']),list(map(aff,r['sub_affix'])),r['rarity']] for r in relics}
 def hsr(data):
     out=[]
     for c in data['characters']:
@@ -27,14 +34,7 @@ def hsr(data):
         dmg=c['element']['id'].lower()+'_dmg'
         if dmg=='thunder_dmg' and 'lightning_dmg' in totals:dmg='lightning_dmg'
         stats=[[labels.get(k,c['element']['name']+' DMG'),stat(k)] for k in ['hp','atk','def','spd','crit_rate','crit_dmg','effect_hit','effect_res','break_dmg',dmg]]
-        def aff(s):
-            k=s['field']
-            name=labels.get(k,s['name'].replace(' Boost',''))
-            if k in ('hp','atk','def') and s['percent']: name+='%'
-            return [name,s['display'],s.get('count',0),s['value']*(100 if s['percent'] else 1)]
-        gear={}
-        for r in c['relics']:
-            gear[r['type']-1]=[r['icon'],r['level'],r['set_name'],aff(r['main_affix']),list(map(aff,r['sub_affix'])),r['rarity']]
+        gear=hsr_gear(c['relics'])
         w=c.get('light_cone')
         out.append(dict(name=c['name'],id=c['id'],icon=c['icon'],art=c['portrait'],element=c['element']['name'],symbol=c['element']['icon'],path=c['path']['icon'],stars=c['rarity'],lv=c['level'],rank='E'+str(c['rank']),stats=stats,gear=gear,weapon=[w['portrait'],w['name'],'S'+str(w['rank']),w['level']] if w else None))
     return dict(name=data['player']['nickname'],chars=out)
