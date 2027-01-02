@@ -1,0 +1,11 @@
+# Cloud Build: build the Docker image and push it to Artifact Registry.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ['build', '-t', 'us-central1-docker.pkg.dev/$PROJECT_ID/buildverse/buildverse:${_TAG}', '.']
+images: ['us-central1-docker.pkg.dev/$PROJECT_ID/buildverse/buildverse:${_TAG}']
+logsBucket: gs://${PROJECT_ID}_cloudbuild/logs
+options:
+  logging: GCS_ONLY
+substitutions:
+  _TAG: manual
+timeout: 1800s

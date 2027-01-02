@@ -2,7 +2,7 @@
 
 Grade **Honkai: Star Rail** and **Genshin Impact** builds the way the [Fribbels HSR Optimizer](https://github.com/fribbels/hsr-optimizer) does, and compare them across both games. Import public UIDs, check each piece's grade and the build's DPS benchmark, try other teams, and share a comparison image with friends.
 
-**[Open BuildVerse online](https://hxnterrr-buildverse.hf.space)** · **[Download for Apple Silicon Mac](https://github.com/Kshrugal/BuildVerse/releases/latest/download/BuildVerse-Mac.zip)** · [Guide](GUIDE.md) · [How scores are calibrated](CALIBRATION.md)
+**[Open BuildVerse online](https://buildverse-333919591481.us-central1.run.app)** · **[Download for Apple Silicon Mac](https://github.com/Kshrugal/BuildVerse/releases/latest/download/BuildVerse-Mac.zip)** · [Guide](GUIDE.md) · [How scores are calibrated](CALIBRATION.md)
 
 ![Star Rail showcase with relic grades and the DPS benchmark](docs/showcase.png)
 
@@ -18,16 +18,18 @@ You can also open a profile straight from a link, for example `http://127.0.0.1:
 
 ## Web version
 
-The same app runs on a free [Hugging Face Space](https://huggingface.co/spaces/hxnterrr/buildverse) at **https://hxnterrr-buildverse.hf.space**. Every push to `main` syncs the code to the Space through the *Deploy to Hugging Face Space* workflow, and the Space builds the [Dockerfile](Dockerfile), which compiles the Linux engines itself.
+The same app runs on Google Cloud Run at **https://buildverse-333919591481.us-central1.run.app**. The [Dockerfile](Dockerfile) compiles the Linux engines, and [cloudbuild.yaml](cloudbuild.yaml) builds the image with Cloud Build, so no local Docker is needed.
 
-The hosted server runs with `BUILDVERSE_HOSTED=1`:
+The service runs with `BUILDVERSE_HOSTED=1` on one instance at most (2 vCPU, 2 GiB, CPU only while serving requests, 300 s timeout), and scales to zero when nobody is using it. The first visit after a quiet spell starts a fresh instance.
+
+In hosted mode:
 
 - Profiles, pinned comparisons and edits stay in your browser. Nothing a visitor sends is written to disk, and `/saved` and `/forget` do nothing.
 - Imported GOOD or Fribbels files (up to 16 MB) are read in memory. The roster is kept for 12 hours under a random per-browser session key, so friends importing the same UID never see or overwrite each other.
 - Each gcsim run gets its own temporary folder, and caches are keyed by the full request and hand out copies.
 - Per-IP rate limits, a queue of two engine runs at a time (six more may wait), short-lived caches for Enka, Mihomo and sim results, gzip, security headers and generic error messages.
 
-The free Space sleeps after a while without visitors, so the first visit after a break takes longer.
+To deploy by hand: `PROJECT=buildverse-kuzv74 ./cloudrun-deploy.sh` builds the image with Cloud Build and rolls it out with the limits above.
 
 To try hosted mode locally after `setup-engines.sh`: `BUILDVERSE_HOSTED=1 BUILDVERSE_ORIGINS=http://127.0.0.1:7860 python3 server.py`.
 

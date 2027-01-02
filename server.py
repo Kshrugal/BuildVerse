@@ -222,13 +222,14 @@ def asset(path):
     else:file.write_bytes(data)
     return data
 def client_ip(handler):
-    # HF's proxy appends the address it saw; take the last public hop so a client
+    # The front-end proxy appends the address it saw; take the last public hop so a client
     # can't pick its own rate-limit bucket by sending a fake X-Forwarded-For.
     if hosted:
         for hop in reversed(handler.headers.get('X-Forwarded-For','').split(',')):
             try:ip=ipaddress.ip_address(hop.strip())
             except ValueError:continue
-            if ip.is_global:return str(ip)
+            # One bucket per IPv6 /56, so a rotating address pool shares a limit.
+            if ip.is_global:return str(ipaddress.ip_network(f'{ip}/56',strict=False)) if ip.version==6 else str(ip)
     return handler.client_address[0]
 class Limiter:
     rules=dict(page=(300,60),image=(900,60),lookup=(20,60),sim=(30,60),load=(8,300))
@@ -246,7 +247,7 @@ class Limiter:
             while len(self.buckets)>20000:self.buckets.popitem(last=False)
             return ok
 limiter=Limiter()
-origins={'http://127.0.0.1:8765','http://localhost:8765'} if not hosted else set(filter(None,os.environ.get('BUILDVERSE_ORIGINS','https://hxnterrr-buildverse.hf.space').split(',')))
+origins={'http://127.0.0.1:8765','http://localhost:8765'} if not hosted else set(filter(None,os.environ.get('BUILDVERSE_ORIGINS','').split(',')))
 static={}
 def static_file(path):
     if hosted and path in static:return static[path]
@@ -260,7 +261,7 @@ def static_file(path):
     entry=(body,gzip.compress(body,9),kind,'"'+hashlib.sha256(body).hexdigest()[:20]+'"')
     if hosted:static[path]=entry
     return entry
-csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://huggingface.co"
+csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'"
 class Handler(BaseHTTPRequestHandler):
     server_version='BuildVerse'
     sys_version=''

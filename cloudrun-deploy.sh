@@ -1,0 +1,19 @@
+#!/bin/bash
+# Build the image with Cloud Build and roll it out to Cloud Run with the hosted limits.
+# Usage: PROJECT=buildverse-kuzv74 ./cloudrun-deploy.sh [tag]
+set -euo pipefail
+cd "$(dirname "$0")"
+PROJECT=${PROJECT:?Set PROJECT to the Google Cloud project id}
+REGION=${REGION:-us-central1}
+TAG=${1:-$(git rev-parse --short=12 HEAD)}
+IMAGE="$REGION-docker.pkg.dev/$PROJECT/buildverse/buildverse:$TAG"
+gcloud builds submit --project="$PROJECT" --region="$REGION" --config=cloudbuild.yaml \
+  --substitutions=_TAG="$TAG" \
+  --service-account="projects/$PROJECT/serviceAccounts/buildverse-build@$PROJECT.iam.gserviceaccount.com" \
+  --gcs-source-staging-dir="gs://${PROJECT}_cloudbuild/source"
+# One instance at most, scale to zero, CPU only while serving. Concurrency 20 covers
+# page and image requests; engine runs are limited to 2 at a time inside the server.
+gcloud run deploy buildverse --project="$PROJECT" --region="$REGION" --image="$IMAGE" \
+  --service-account="buildverse-run@$PROJECT.iam.gserviceaccount.com" \
+  --max-instances=1 --min-instances=0 --cpu=2 --memory=2Gi --timeout=300 --concurrency=20 \
+  --cpu-throttling --execution-environment=gen2 --set-env-vars=BUILDVERSE_HOSTED=1
