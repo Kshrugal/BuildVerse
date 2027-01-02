@@ -66,3 +66,14 @@ party[3].rank=2
 assert.equal(match(presets,party).id,'demo')
 party[3].unit='x'
 assert.equal(match(presets,party),undefined)
+
+// Cross-game parity: random drops graded with the same weights should reach S and SS about equally often.
+{
+ const {drop}=require('./audit_parity.js'),S=require('./public/score.js')
+ const w={'CRIT Rate':1,'CRIT DMG':1,'ATK%':.75},rate=(g,v)=>{let n=0;for(let i=0;i<40000;i++)if(S.potential(g,drop(g,'HP'),w,0,null)>=v)n++;return n/40000}
+ for(const v of [50,60]){
+  const h=rate('hsr',v),g=rate('gi',v)
+  if(Math.abs(g-h)/h>.2)throw Error('Grade parity drifted at '+v+': Star Rail '+h+', Genshin '+g)
+ }
+ console.log('Cross-game grade parity checks passed')
+}

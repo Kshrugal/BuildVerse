@@ -30,7 +30,7 @@ Star Rail runs Fribbels' own benchmark code, so your scores match Fribbels. Gens
 
 **Piece grades.** Each artifact or relic is graded with the Fribbels relic scorer: substats in maximum rolls, times the character's stat weights, against an ideal piece for that slot. Every 5% is one grade. Star Rail uses Fribbels' weights and gives the same grades as Fribbels. Genshin weights are measured on the 100% reference build.
 
-See [CALIBRATION.md](CALIBRATION.md) for the details and the checks behind them.
+**Same grade, same meaning.** A parity audit on random drops and on real public builds from both games checks that an S or a WTF is about equally rare in each, and that builds with the same pieces get the same benchmark. See [CALIBRATION.md](CALIBRATION.md) for the details and the checks behind them.
 
 ![Comparing Star Rail and Genshin builds](docs/comparison.png)
 
