@@ -185,15 +185,19 @@ def gi(c,raw,choice,edit=None):
                     bench['growth']=dict(damage=enhanced['damage'],warnings=enhanced.get('warnings'))
                 except (Unsupported,subprocess.TimeoutExpired):
                     pass
+            # The three references run on the same team and rotation, so the
+            # benchmark measures the build under whatever team is selected.
             reason=None
+            notes=[]
             if edit.get('actions'):
-                reason='Custom rotation · preview only. Select a preset for a ranked benchmark.'
+                notes.append('Custom rotation. The references use the same actions.')
             elif preset_cons(data)>a['build'].get('cons',0):
                 reason='Rotation assumes a higher constellation. Choose a compatible preset.'
-            elif edit.get('members') and any(row['rank']<preset_cons(data,row['unit']) for row in edit['members'][1:]):
-                reason='Teammate constellation below the rotation preset. Preview only.'
-            elif len(c['gear'])<5:
-                reason='Equip all five artifacts to rank this build.'
+            if edit.get('members') and not edit.get('actions') and any(row['rank']<preset_cons(data,row['unit']) for row in edit['members'][1:]):
+                notes.append('A teammate is below the constellation this rotation was written for.')
+            if len(c['gear'])<5:
+                reason='Equip all five artifacts to score this build.'
+            bench['notes']=notes
             if reason:bench['unranked']=reason
             benchmark.guard(bench,reason)
             return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options)
