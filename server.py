@@ -1,14 +1,17 @@
-import json, re, time, subprocess, threading, webbrowser, sys
+import json, re, time, subprocess, threading, webbrowser, sys, os, tempfile, gzip, hashlib, secrets, ipaddress
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 from collections import Counter
-from functools import lru_cache
+from collections import OrderedDict
 import combat, accounts, benchmark
 
 root=Path(__file__).resolve().parent
-cache=root/'.cache'
-cache.mkdir(exist_ok=True)
+# Hosted mode (BUILDVERSE_HOSTED=1) serves the public web version: nothing a visitor
+# sends is written to disk, lookups are rate limited and engine runs are queued.
+hosted=os.environ.get('BUILDVERSE_HOSTED')=='1'
+cache=Path(os.environ.get('BUILDVERSE_CACHE') or ('/tmp/buildverse-cache' if hosted else root/'.cache'))
+cache.mkdir(parents=True,exist_ok=True)
 names=json.loads((root/'names.json').read_text())
 items=json.loads((root/'items.json').read_text())
 chars=json.loads((root/'characters.json').read_text())
@@ -73,21 +76,75 @@ def genshin(data):
         out.append(dict(name=name,id=cid,icon=icon,art=icon.replace('UI_AvatarIcon','UI_Gacha_AvatarImg'),element=props[el].split()[0],stars=4 if info.get('QualityType')=='QUALITY_PURPLE' else 5,lv=c['propMap']['4001']['ival'],rank='C'+str(len(c.get('talentIdList',[]))),stats=stats,gear=gear,weapon=weapon))
     return dict(name=data.get('playerInfo',{}).get('nickname','Traveler'),chars=out)
 def fetch(url):
-    return subprocess.check_output(['curl','-fsS','--max-time','20','-A','BuildVerse/1.0 (local showcase)',url])
+    return subprocess.check_output(['curl','-fsS','--proto','=https','--max-time','20','--max-filesize','25000000','-A','BuildVerse/1.0 (showcase)' if hosted else 'BuildVerse/1.0 (local showcase)',url])
+class TTLCache:
+    """Thread-safe TTL + LRU cache. With frozen=True values are stored as JSON and every
+    get returns a fresh copy, so one request can never change what another one reads."""
+    def __init__(self,ttl,size,frozen=False):
+        self.ttl,self.size,self.frozen,self.data,self.lock=ttl,size,frozen,OrderedDict(),threading.Lock()
+    def get(self,key):
+        with self.lock:
+            hit=self.data.get(key)
+            if hit is None:return None
+            if hit[0]<time.time():
+                del self.data[key]
+                return None
+            self.data.move_to_end(key)
+            value=hit[1]
+        return json.loads(value) if self.frozen else value
+    def put(self,key,value,ttl=None):
+        if self.frozen:value=json.dumps(value,allow_nan=False)
+        with self.lock:
+            self.data[key]=(time.time()+(ttl or self.ttl),value)
+            self.data.move_to_end(key)
+            while len(self.data)>self.size:self.data.popitem(last=False)
+    def pop(self,key):
+        with self.lock:self.data.pop(key,None)
+    def clear(self):
+        with self.lock:self.data.clear()
+class EngineQueue:
+    """At most `slots` engine runs at once; a few more wait, the rest are turned away."""
+    def __init__(self,slots,waiting,wait):
+        self.slots=threading.BoundedSemaphore(slots)
+        self.limit,self.wait,self.count,self.lock=slots+waiting,wait,0,threading.Lock()
+    def __enter__(self):
+        with self.lock:
+            if self.count>=self.limit:raise Busy()
+            self.count+=1
+        if self.slots.acquire(timeout=self.wait):return self
+        with self.lock:self.count-=1
+        raise Busy()
+    def __exit__(self,*_):
+        self.slots.release()
+        with self.lock:self.count-=1
+class Busy(Exception):pass
 lock=threading.Lock()
-profiles={}
-engine_slots=threading.Semaphore(2)
-@lru_cache(maxsize=128)
+fetch_locks=[threading.Lock() for _ in range(32)]
+# Caches are keyed by the full inputs (game+UID for public showcases, a hash of
+# character+gear+edit+preset+role for sims, a random token for imports) and hand out copies.
+profiles=TTLCache(3600,256 if hosted else 64,True)
+sims=TTLCache(6*3600,512,True)
+sessions=TTLCache(12*3600,400,True)
+images=TTLCache(24*3600,600)
+engine_slots=EngineQueue(int(os.environ.get('BUILDVERSE_SIM_SLOTS','2')),6,60) if hosted else EngineQueue(2,10**6,None)
 def simulate(game,packed,choice,role='dps'):
+    key=hashlib.sha256(json.dumps([game,packed,choice,role]).encode()).hexdigest()
+    hit=sims.get(key)
+    if hit is not None:return hit
     c,raw,edit=json.loads(packed)
-    with engine_slots:
-        try:
-            return combat.starrail(raw,choice,edit,role) if game=='hsr' else combat.gi(c,raw,choice,edit)
-        except combat.Unsupported as e:return dict(error=str(e))
-        except subprocess.TimeoutExpired:return dict(error="Simulation timed out. Try another rotation.")
+    try:
+        with engine_slots:
+            try:
+                out=combat.starrail(raw,choice,edit,role) if game=='hsr' else combat.gi(c,raw,choice,edit)
+            except combat.Unsupported as e:out=dict(error=str(e))
+            except subprocess.TimeoutExpired:return dict(error="Simulation timed out. Try another rotation.")
+    except Busy:return dict(error='The simulator is busy right now. Try again in a minute.')
+    sims.put(key,out)
+    return sims.get(key) or out
 def saved(game,uid):
     return cache/f'{game}-{uid}.json'
 def read_account(game,uid):
+    if hosted:return None
     file=saved(game,uid)
     if not file.is_file():return None
     result=json.loads(file.read_text())
@@ -113,6 +170,7 @@ def store(game,uid,result,file=False):
         c['member']=result['_members'][cid]
         c['origin']='File' if file else 'UID'
         c['seen']=result['fetched']
+    if hosted:return result
     if old:
         for c in old['chars']:
             cid=c['id']
@@ -120,13 +178,15 @@ def store(game,uid,result,file=False):
                 result['chars'].append(c)
                 for k in ('_source','_members'):result[k][cid]=old[k][cid]
     path=saved(game,uid)
-    tmp=path.with_suffix('.tmp')
-    tmp.write_text(json.dumps(result,allow_nan=False))
-    tmp.chmod(0o600)
-    tmp.replace(path)
+    fd,tmp=tempfile.mkstemp(dir=cache,prefix=path.stem+'-',suffix='.tmp')
+    with os.fdopen(fd,'w') as out:out.write(json.dumps(result,allow_nan=False))
+    os.replace(tmp,path)
     return result
-def simulation(game,uid,cid,choice,edit=None,role='dps'):
-    p=read_account(game,uid) or profile(game,uid)
+def simulation(game,uid,cid,choice,edit=None,role='dps',session=None):
+    if hosted and session:
+        p=sessions.get(session)
+        if not p or p['game']!=game or p['uid']!=uid:return dict(error='This imported roster expired on the server. Import the file again.')
+    else:p=read_account(game,uid) or profile(game,uid)
     c=next((x for x in p['chars'] if x['id']==cid),None)
     if not c:return dict(error='Character no longer in showcase. Refresh your UID.')
     raw=p['_source'][cid]
@@ -135,8 +195,11 @@ def simulation(game,uid,cid,choice,edit=None,role='dps'):
 
 def profile(game,uid):
     key=game+uid
-    with lock:
-        if key in profiles and profiles[key][0]>time.time():return profiles[key][1]
+    hit=profiles.get(key)
+    if hit:return hit
+    with fetch_locks[hash(key)%len(fetch_locks)]:
+        hit=profiles.get(key)
+        if hit:return hit
         if game=='hsr':
             raw=json.loads(fetch('https://api.mihomo.me/sr_info_parsed/'+uid+'?lang=en'))
             result=hsr(raw)
@@ -145,40 +208,143 @@ def profile(game,uid):
             result=genshin(raw)
         if game=='hsr':result['_source']={str(x['id']):x for x in raw['characters']}
         else:result['_source']={str(x['avatarId']):x for x in raw.get('avatarInfoList',[])}
-        result=store(game,uid,result)
-        profiles[key]=(time.time()+max(60,raw.get('ttl') or 0),result)
-        return result
+        with lock:result=store(game,uid,result)
+        profiles.put(key,result,max(300 if hosted else 60,raw.get('ttl') or 0))
+        return profiles.get(key) or result
 def asset(path):
+    if hosted and (hit:=images.get(path)):return hit
     file=cache/path.replace('/','-')
-    if file.exists():return file.read_bytes()
+    if not hosted and file.exists():return file.read_bytes()
     url=('https://enka.network/ui/'+path+'.png' if path.startswith('UI_') else 'https://raw.githubusercontent.com/Mar-7th/StarRailRes/master/'+path)
     data=fetch(url)
     if not data.startswith(b'\x89PNG'):raise ValueError()
-    file.write_bytes(data)
+    if hosted:images.put(path,data)
+    else:file.write_bytes(data)
     return data
+def client_ip(handler):
+    # HF's proxy appends the address it saw; take the last public hop so a client
+    # can't pick its own rate-limit bucket by sending a fake X-Forwarded-For.
+    if hosted:
+        for hop in reversed(handler.headers.get('X-Forwarded-For','').split(',')):
+            try:ip=ipaddress.ip_address(hop.strip())
+            except ValueError:continue
+            if ip.is_global:return str(ip)
+    return handler.client_address[0]
+class Limiter:
+    rules=dict(page=(300,60),image=(900,60),lookup=(20,60),sim=(30,60),load=(8,300))
+    def __init__(self):
+        self.buckets,self.lock=OrderedDict(),threading.Lock()
+    def allow(self,ip,kind):
+        if not hosted:return True
+        count,per=self.rules[kind]
+        now=time.time()
+        with self.lock:
+            tokens,seen=self.buckets.pop((ip,kind),(count,now))
+            tokens=min(count,tokens+(now-seen)*count/per)
+            ok=tokens>=1
+            self.buckets[(ip,kind)]=(tokens-1 if ok else tokens,now)
+            while len(self.buckets)>20000:self.buckets.popitem(last=False)
+            return ok
+limiter=Limiter()
+origins={'http://127.0.0.1:8765','http://localhost:8765'} if not hosted else set(filter(None,os.environ.get('BUILDVERSE_ORIGINS','https://hxnterrr-buildverse.hf.space').split(',')))
+static={}
+def static_file(path):
+    if hosted and path in static:return static[path]
+    if path=='/catalog':
+        body=json.dumps(dict(**accounts.catalogs,grades=benchmark.grades,hsrWeights=json.loads((root/"hsr-weights.json").read_text()),hsrMains=json.loads((root/"hsr-mains.json").read_text()),hosted=hosted)).encode()
+        kind='application/json'
+    else:
+        name=path if path!='/' else '/index.html'
+        kind={'html':'text/html','js':'text/javascript','css':'text/css'}[name.split('.')[-1]]+'; charset=utf-8'
+        body=(root/'public'/name[1:]).read_bytes()
+    entry=(body,gzip.compress(body,9),kind,'"'+hashlib.sha256(body).hexdigest()[:20]+'"')
+    if hosted:static[path]=entry
+    return entry
+csp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://huggingface.co"
 class Handler(BaseHTTPRequestHandler):
+    server_version='BuildVerse'
+    sys_version=''
+    timeout=30
+    error_content_type='application/json'
+    error_message_format='{"error":"%(message)s"}'
+    def end_headers(self):
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('Referrer-Policy','strict-origin-when-cross-origin')
+        self.send_header('Content-Security-Policy',csp)
+        self.send_header('Cross-Origin-Opener-Policy','same-origin')
+        self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
+        if hosted:self.send_header('Strict-Transport-Security','max-age=31536000')
+        super().end_headers()
+    def limited(self,kind):
+        if limiter.allow(client_ip(self),kind):return False
+        body=b'{"error":"Too many requests. Wait a minute and try again."}'
+        self.send_response(429)
+        self.send_header('Retry-After','60')
+        self.send_header('Content-Type','application/json')
+        self.send_header('Content-Length',str(len(body)))
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+        self.wfile.write(body)
+        return True
+    def reply(self,body,kind,cache_control='no-store',status=200,packed=None,etag=None):
+        if etag and self.headers.get('If-None-Match')==etag:
+            self.send_response(304)
+            self.send_header('ETag',etag)
+            self.send_header('Cache-Control',cache_control)
+            return self.end_headers()
+        text=kind.startswith(('text/','application/json'))
+        if text and 'gzip' in self.headers.get('Accept-Encoding','') and len(body)>1024:
+            body=packed or gzip.compress(body,6)
+            encoded=True
+        else:encoded=False
+        self.send_response(status)
+        self.send_header('Content-Type',kind)
+        self.send_header('Cache-Control',cache_control)
+        if text:self.send_header('Vary','Accept-Encoding')
+        if encoded:self.send_header('Content-Encoding','gzip')
+        if etag:self.send_header('ETag',etag)
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
     def do_POST(self):
         try:
-            if self.headers.get('Origin') not in ('http://127.0.0.1:8765','http://localhost:8765',None) or self.headers.get('Content-Type')!='application/json':
+            host=self.headers.get('Host','')
+            if self.headers.get('Origin') not in origins|{None}|({'https://'+host} if hosted else set()) or self.headers.get('Content-Type')!='application/json':
                 return self.send_error(403)
-            size=int(self.headers['Content-Length'])
-            if not 0<size<=32*1024*1024:return self.send_error(413)
-            data=json.loads(self.rfile.read(size))
             m=re.fullmatch(r'/(simulate|import|forget)/(hsr|gi)/([0-9]{9,10})',self.path)
             if not m:return self.send_error(404)
             action,game,uid=m.groups()
+            if self.limited('load' if action=='import' else 'sim'):return
+            try:size=int(self.headers.get('Content-Length',''))
+            except ValueError:return self.send_error(411)
+            cap=32*1024*1024 if not hosted else 16*1024*1024 if action=='import' else 256*1024
+            if not 0<size<=cap:return self.send_error(413)
+            data=json.loads(self.rfile.read(size))
+            if not isinstance(data,dict):raise ValueError('Invalid request.')
             if action=='simulate':
                 choice=data.get('choice','')
                 if not re.fullmatch('[a-zA-Z0-9_-]{0,100}',choice):raise ValueError('Invalid preset.')
                 role=data.get('role','dps')
                 if role not in ('dps','buffer','heal','shield') or (game=='gi' and role!='dps'):raise ValueError('Invalid role.')
-                out=simulation(game,uid,data['cid'],choice,data.get('edit'),role)
+                cid,session=data.get('cid'),data.get('session')
+                if not isinstance(cid,str) or not re.fullmatch('[0-9A-Za-z_-]{1,20}',cid):raise ValueError('Invalid character.')
+                if session is not None and not (isinstance(session,str) and re.fullmatch('[A-Za-z0-9_-]{20,64}',session)):raise ValueError('Invalid session.')
+                out=simulation(game,uid,cid,choice,data.get('edit'),role,session)
+            elif hosted and action=='forget':out={}
+            elif hosted:
+                rows=list((accounts.save_hsr if game=='hsr' else accounts.save_gi)(data))
+                if not rows:raise ValueError('No supported characters found. Check game and file format.')
+                result=store(game,uid,dict(name='Imported roster',chars=[c for c,_ in rows],_source={c['id']:r for c,r in rows}),True)
+                token=secrets.token_urlsafe(24)   # per-browser handle; the roster lives only in memory
+                sessions.put(token,result)
+                out=public(result)
+                out.update(session=token,report={'loaded':len(rows),'total':len(data.get('characters') or [])})
             else:
                 with lock:
                     profiles.pop(game+uid,None)
                     if action=='forget':
                         saved(game,uid).unlink(missing_ok=True)
-                        simulate.cache_clear()
+                        sims.clear()
                         out={}
                     else:
                         rows=list((accounts.save_hsr if game=='hsr' else accounts.save_gi)(data))
@@ -192,27 +358,22 @@ class Handler(BaseHTTPRequestHandler):
             print(repr(e),flush=True)
             msg=str(e) if isinstance(e,(ValueError,combat.Unsupported)) else 'Could not process this build. Check the file, character and equipment.'
             body=json.dumps(dict(error=msg[:200])).encode()
-        self.send_response(200)
-        self.send_header('Content-Type','application/json')
-        self.send_header('Content-Length',str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self.reply(body,'application/json')
     def do_GET(self):
         path=urlsplit(self.path).path
         kind='application/json'
         status=200
         try:
+            if path in ['/','/editor.js','/app.js','/style.css','/score.js','/combat.js','/catalog']:
+                if self.limited('page'):return
+                body,packed,kind,etag=static_file(path)
+                return self.reply(body,kind,'no-cache',packed=packed,etag=etag)
+            if self.limited('image' if path.startswith(('/game/','/img/')) else 'lookup'):return
             if m:=re.fullmatch('/saved/(gi|hsr)/([0-9]{9,10})',path):
                 body=json.dumps(public(read_account(*m.groups()) or {})).encode()
-            elif path=='/catalog':
-                body=json.dumps(dict(**accounts.catalogs,grades=benchmark.grades,hsrWeights=json.loads((root/"hsr-weights.json").read_text()),hsrMains=json.loads((root/"hsr-mains.json").read_text()))).encode()
-            elif path in ['/','/editor.js','/app.js','/style.css','/score.js','/combat.js']:
-                path=path if path!='/' else '/index.html'
-                kind={'html':'text/html','js':'text/javascript','css':'text/css'}[path.split('.')[-1]]+'; charset=utf-8'
-                body=(root/'public'/path[1:]).read_bytes()
             elif m:=re.fullmatch('/api/(hsr|gi)/([0-9]{9,10})',path):
                 body=json.dumps(public(profile(*m.groups()))).encode()
-            elif m:=re.fullmatch('/sim/(gi|hsr)/([0-9]{9,10})/([0-9b]{1,15})/([a-zA-Z0-9_-]{0,100})',path):
+            elif not hosted and (m:=re.fullmatch('/sim/(gi|hsr)/([0-9]{9,10})/([0-9b]{1,15})/([a-zA-Z0-9_-]{0,100})',path)):
                 body=json.dumps(simulation(*m.groups()),allow_nan=False).encode()
             elif re.fullmatch('/game/(?:icon|image)/[A-Za-z0-9_]+/[A-Za-z0-9_]+[.]webp',path):
                 kind='image/webp'
@@ -228,14 +389,15 @@ class Handler(BaseHTTPRequestHandler):
             else:return self.send_error(404)
         except Exception as e:
             print(repr(e),flush=True)
-            status=502;body=b'{}'
-        self.send_response(status)
-        self.send_header('Content-Type',kind)
-        self.send_header('Cache-Control','public,max-age=86400' if kind=='image/png' else 'no-store')
-        self.send_header('Content-Length',str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+            status=502;body=b'{}';kind='application/json'
+        self.reply(body,kind,'public,max-age=604800' if kind.startswith('image/') and status==200 else 'no-store',status)
+class Server(ThreadingHTTPServer):
+    daemon_threads=True
+    request_queue_size=128   # the default backlog of 5 resets bursts of parallel requests
 if __name__=='__main__':
-    server=ThreadingHTTPServer(('127.0.0.1',8765),Handler)
+    host=os.environ.get('HOST','0.0.0.0' if hosted else '127.0.0.1')
+    port=int(os.environ.get('PORT','7860' if hosted else '8765'))
+    server=Server((host,port),Handler)
+    print(f'BuildVerse listening on {host}:{port}'+(' (hosted mode)' if hosted else ''),flush=True)
     if '--open' in sys.argv:webbrowser.open('http://127.0.0.1:8765')
     server.serve_forever()

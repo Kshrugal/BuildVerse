@@ -35,6 +35,7 @@ async function load(e){
  $('load').disabled=true;$('notice').textContent='Loading public showcase…'
  try{
  const response=await fetch('/api/'+game+'/'+uid)
+ if(response.status===429)throw Error('Too many lookups. Wait a minute and try again.')
  if(!response.ok)throw Error('Could not load this UID. Check the game and UID, or retry when the profile service is available.')
  const p=await response.json()
  if(!p.chars.length)throw Error('No visible characters. Enable your public character showcase and character details in game.')
@@ -301,7 +302,7 @@ $('screen').onclick=e=>{
  if(d.pin){
  state.pinned=state.pinned.includes(d.pin)?state.pinned.filter(k=>k!==d.pin):[...state.pinned,d.pin]
  }
- if('remove'in d&&confirm('Remove this profile, local roster and saved comparisons from this Mac?')){
+ if('remove'in d&&confirm('Remove this profile, local roster and saved comparisons from this '+(gameData?.hosted?'browser':'Mac')+'?')){
  const id=state.pid
  post('/forget/'+profiles[id].game+'/'+profiles[id].uid,{}).catch(e=>$('notice').textContent=e.message)
  for(const map of [state.edits,state.teams,state.leads])for(const key of Object.keys(map||{}))if(key.startsWith(id+':'))delete map[key]

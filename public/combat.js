@@ -19,7 +19,7 @@ async function simulate(b){
  pending.add(id)
  try{
  await library
- const data=await post('/simulate/'+b.p.game+'/'+b.p.uid,{cid:b.c.id,...request})
+ const data=await post('/simulate/'+b.p.game+'/'+b.p.uid,{cid:b.c.id,session:b.p.session,...request})
  if(JSON.stringify(data.character.gear)!==JSON.stringify(b.c.gear)||JSON.stringify(data.character.weapon)!==JSON.stringify(b.c.weapon)||data.character.rank!==b.c.rank)throw Error('Refresh this UID to load the latest gear.')
  for(const c of b.p.chars)c.member=data.members[c.id]||c.member
  sims.set(id,{...data.sim,account:data.members})
@@ -156,7 +156,7 @@ async function roleView(b,role){
  const target=$('roleOutput')
  try{
   // Team indices belong to the DPS preset. Only carry explicit team edits across roles.
-  const {sim:s,character}=await post('/simulate/hsr/'+b.p.uid,{cid:b.c.id,choice:'default',edit:state.edits?.[b.key],role})
+  const {sim:s,character}=await post('/simulate/hsr/'+b.p.uid,{cid:b.c.id,session:b.p.session,choice:'default',edit:state.edits?.[b.key],role})
   if(s.error)throw Error(s.error)
   if(s.role!==role||JSON.stringify(character.gear)!==JSON.stringify(b.c.gear))throw Error('Refresh the build and restart the updated server.')
   target.innerHTML='<h3 class="gold">'+(s.score==null?'Unranked':fmt(s.score)+'% · '+esc(s.grade))+'</h3>'+

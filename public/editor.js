@@ -2,15 +2,15 @@ let gameData
 const library=fetch('/catalog').then(r=>r.json()).then(data=>gameData=data)
 async function post(path,payload){
  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
- if(!response.ok)throw Error('The local server could not process the request.')
- const data=await response.json()
+ const data=await response.json().catch(()=>({}))
+ if(!response.ok)throw Error(data.error||'The server could not process the request.')
  if(data.error)throw Error(data.error)
  return data
 }
 async function importRoster(){
  const game=$('game').value,uid=$('uid').value,pid=game+uid
  if(!/^\d{9,10}$/.test(uid)){ $('notice').textContent='Enter the UID this export belongs to first.';$('uid').focus();return }
- modal(`<h2>Import equipped builds</h2><p>${games[game]} · ${uid}</p><p>Choose a ${game==='hsr'?'Fribbels optimizer save':'Genshin Open Object Description (GOOD) export'} in JSON format. Matching characters will update. Other saved characters stay in your roster.</p><p>Only import your own export or one shared with permission. Processing stays on this Mac. Unequipped inventory is excluded.</p><input type="file" id="file" accept=".json,application/json"><p id="report"></p><button class="blue" id="readFile">Import file</button>`)
+ modal(`<h2>Import equipped builds</h2><p>${games[game]} · ${uid}</p><p>Choose a ${game==='hsr'?'Fribbels optimizer save':'Genshin Open Object Description (GOOD) export'} in JSON format. Matching characters will update. Other saved characters stay in your roster.</p><p>Only import your own export or one shared with permission. ${gameData?.hosted?'The server reads the file in memory and keeps these builds for this session only. Nothing is saved on the server.':'Processing stays on this Mac.'} Unequipped inventory is excluded.</p><input type="file" id="file" accept=".json,application/json"><p id="report"></p><button class="blue" id="readFile">Import file</button>`)
  $('readFile').onclick=async()=>{
  try{
  const file=$('file').files[0]
