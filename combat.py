@@ -138,7 +138,7 @@ def gi(c,raw,choice,edit=None):
     def preset_cons(data):
         m=re.search(r'(?im)^\s*'+name+r'\s+char[^;]*?cons\s*=\s*(\d+)',data)
         return int(m[1]) if m else 0
-    user_cons=int(c['rank'][1:])
+    user_cons=edit['lead']['rank'] if 'lead' in edit else (edit['members'][0]['rank'] if edit else int(c['rank'][1:]))
     group=sorted(group,key=lambda row:(preset_cons(row[3])>user_cons,row[0]!=0,abs(preset_cons(row[3])-user_cons)))
     options=[dict(id=t,team=team,cons=preset_cons(cfg)) for _,t,team,cfg in group]
     def portraits(names):
@@ -161,7 +161,7 @@ def gi(c,raw,choice,edit=None):
             a=run(gear,1000,1)
             if edit:
                 used={x['unit']:x for x in a['members']}
-                for row in edit['members']:
+                for row in ([edit['lead']] if 'lead' in edit else edit['members']):
                     if row['unit'] not in used or any(used[row['unit']][k]!=row[k] for k in ('rank','weapon','refine','level')):
                         raise Unsupported('gcsim could not apply all requested equipment. Check your team.')
             element=dict(Fire='pyro',Water='hydro',Electric='electro',Ice='cryo',Rock='geo',Wind='anemo',Grass='dendro').get(roster[name]['element'],'phys')
@@ -185,12 +185,14 @@ def gi(c,raw,choice,edit=None):
             benchmark.guard(bench,reason)
             return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options)
         except (Unsupported,subprocess.TimeoutExpired,StopIteration,KeyError) as err:
+            if isinstance(err,subprocess.TimeoutExpired):raise
             if edit or choice or index>=2:
                 return dict(error=str(err) or 'This rotation could not be simulated.',options=options,choice=t)
     raise Unsupported('No matching simulation preset.')
 
 def custom_gi(name,base,clean,team,edit):
-    rows=edit['members']
+    if 'lead' in edit:rows=[edit['lead']]
+    else:rows=edit['members']
     def change(text,row):
         unit=row['unit']
         if not re.search(r'(?im)^\s*'+unit+r'\s+char[^;]*?cons\s*=',text):
@@ -204,6 +206,7 @@ def custom_gi(name,base,clean,team,edit):
         weapon=f'{unit} add weapon="{row["weapon"]}" refine={row["refine"]} lvl={level}/{cap};'
         return re.sub(r'(?im)^\s*'+unit+r'\s+add\s+weapon[^;]*;',lambda m:weapon,text)
     base=change(base,rows[0])
+    if 'lead' in edit:return base,clean,team
     teammates=[x for x in team if x!=name]
     names=[x['unit'] for x in rows]
     if edit.get('actions'):

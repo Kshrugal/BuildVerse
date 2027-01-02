@@ -26,8 +26,9 @@ def bounded(x,a,b):
 def validate(game,edit,cid,profile):
     if not edit:return None
     cat=catalogs[game]
-    rows=edit['members']
-    if len(rows)!=4 or len({r['unit'].split('b1')[0] for r in rows})!=4:raise ValueError('Choose four distinct characters.')
+    lead_only=game=='gi' and 'lead' in edit
+    rows=[edit['lead']] if lead_only else edit['members']
+    if not lead_only and (len(rows)!=4 or len({r['unit'].split('b1')[0] for r in rows})!=4):raise ValueError('Choose four distinct characters.')
     if rows[0]['unit']!=profile['_members'][cid]['unit']:raise ValueError('Wrong lead character.')
     safe=[]
     for i,r in enumerate(rows):
@@ -40,6 +41,7 @@ def validate(game,edit,cid,profile):
             _,base,gear=sim.gi_build(source,profile['_source'][source['id']])
             item['source']=base+gear
         safe.append(item)
+    if lead_only:return dict(lead=safe[0])
     actions=edit.get('actions','').strip()
     if len(actions)>500 or not re.fullmatch('[a-z0-9_ ,:;\\n]*',actions):raise ValueError('Invalid action list.')
     return dict(members=safe,actions=actions)

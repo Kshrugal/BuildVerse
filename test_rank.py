@@ -110,6 +110,19 @@ class RankTests(unittest.TestCase):
         out=combat.starrail(raw,'default',dict(members=s['members']))
         self.assertNotEqual(out['damage'],s['damage'])
         self.assertEqual(out['members'][0]['weapon'],'24000')
+    def test_lead_only(self):
+        c,raw=next(accounts.save_gi(good()))
+        member=accounts.describe('gi',c,raw)
+        profile={'_members':{c['id']:member}}
+        edit=accounts.validate('gi',{'lead':dict(member,rank=1,refine=3)},c['id'],profile)
+        out=combat.gi(c,raw,'7DGgwFBWfcQK',edit)
+        self.assertNotIn('error',out)
+        self.assertEqual(out['actual']['build']['cons'],1)
+        self.assertEqual(out['reference']['build']['weapon']['refine'],3)
+        self.assertEqual(len(out['team']),4)
+        with self.assertRaises(ValueError):
+            accounts.validate('gi',{'lead':dict(member,unit='raiden')},c['id'],profile)
+
     def test_repeatability(self):
         raw=json.loads((combat.root/'fixtures/amber.json').read_text())
         c=server.genshin(raw)['chars'][0]
