@@ -8,7 +8,7 @@ db=json.loads((sim.eng/'fribbels/src/data/game_data.json').read_text())
 def norm(k):return re.sub('[^a-z0-9]','',str(k).lower())
 names=json.loads((root/'names.json').read_text())
 lookup={norm(v):v for v in names.values()}
-art_main=json.loads((sim.gc/'ui/packages/ui/src/data/artifact_main_gen.json').read_text())
+art_main=sim.art_main
 hs={'units':{},'weapons':{}}
 gs={'units':{},'weapons':{}}
 for table,out,folder in [('characters','units','avatar'),('lightCones','weapons','light_cone')]:

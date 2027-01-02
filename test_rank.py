@@ -29,6 +29,46 @@ class RankTests(unittest.TestCase):
         self.assertGreater(len(known),100)
         self.assertNotEqual(known['1001'],known['1014'])
 
+    def test_standard(self):
+        # KQM's five-star example totals, before set and weapon effects.
+        rolls=Counter(dict.fromkeys(bm.high,2))
+        rolls.update({'cr':8,'cd':10,'atk%':2})
+        text=bm.stats_line('unit',['hp','atk','er','pyro%','cd'],[rolls],False)
+        self.assertIn('atk%=0.1984000',text)
+        self.assertIn('cr=0.3310000',text)
+        self.assertIn('cd=1.4164000',text)
+        self.assertIn('em=39.6400000',text)
+        self.assertIn('er=0.6282000',text)
+        mains=['hp','atk','em','em','em']
+        counts=sum(bm.select_plan(mains,dict(bm.high,em=9999),False),Counter())
+        self.assertEqual(sum(counts.values()),40)
+        for k in bm.high:
+            self.assertGreaterEqual(counts[k],2)
+            self.assertLessEqual(counts[k]-2,2*(5-mains.count(k)))
+
+    def test_bounds(self):
+        def sim(x,sd=1):return dict(damage=x,n=1000,sd=sd)
+        lo,hi=bm.score_bounds(sim(20),sim(10),sim(20),sim(60))
+        self.assertLess(lo,100)
+        self.assertGreater(hi,100)
+        self.assertGreater(100-lo,hi-100)
+        self.assertIsNone(bm.score_bounds(sim(15),sim(10),sim(10.01),sim(60)))
+
+    def test_growth(self):
+        c,raw=next(accounts.save_gi(good()))
+        self.assertEqual(combat.growth_line('amber',c),'')
+        c['gear'][0][1]=0
+        self.assertIn('hp=4063.',combat.growth_line('amber',c))
+        c['gear'][0][5]=4
+        c['gear'][0][1]=16
+        self.assertEqual(combat.growth_line('amber',c),'')
+
+    def test_weapon_ascension(self):
+        base='amber add weapon="skywardharp" refine=1 lvl=80/90;'
+        row=dict(unit='amber',weapon='skywardharp',level=80,rank=0,refine=2)
+        result,_,_=combat.custom_gi('amber',base,'',['amber'],dict(members=[row]))
+        self.assertIn('refine=2 lvl=80/90',result)
+
     def test_tiers(self):
         for threshold,letter in [(95,'S+'),(100,'SS'),(130,'WTF'),(140,'WTF+'),(150,'AEON')]:
             self.assertEqual(bm.grade(threshold),letter)

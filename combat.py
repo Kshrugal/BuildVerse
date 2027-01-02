@@ -17,6 +17,29 @@ def exact_rolls(sub,ids):
     return exact if abs(exact-v)<=(0.501 if stat in ['HP','ATK','DEF','Elemental Mastery'] else 0.051) else v
 
 gc=eng/'gcsource'
+art_main=json.loads((gc/'ui/packages/ui/src/data/artifact_main_gen.json').read_text())
+main_keys={'HP':'hp','ATK':'atk','HP%':'hp_','ATK%':'atk_','DEF%':'def_','CRIT Rate':'critRate_',
+    'CRIT DMG':'critDMG_','Energy Recharge':'enerRech_','Elemental Mastery':'eleMas','Healing Bonus':'heal_'}
+
+stat_keys={'HP':'hp','ATK':'atk','DEF':'def','HP%':'hp%','ATK%':'atk%','DEF%':'def%','CRIT Rate':'cr','CRIT DMG':'cd','Energy Recharge':'er','Elemental Mastery':'em','Healing Bonus':'heal','Physical DMG':'phys%'}
+
+def main_delta(piece):
+    # Keep the imported stat and rarity. Add only the table's level difference.
+    label=piece[3][0]
+    key=main_keys.get(label,label.split()[0].lower()+'_dmg_')
+    table=art_main[str(piece[5])][key]
+    return max(0,table[-1]-table[piece[1]])
+
+def growth_line(name,c):
+    increases=Counter()
+    for piece in c['gear'].values():
+        delta=main_delta(piece)
+        if delta>0:
+            stat=piece[3][0]
+            increases[stat_keys.get(stat,stat.split()[0].lower()+'%')]+=delta
+    if not increases:return ''
+    return name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in increases.items())+';\n'
+
 def catalog(kind):
     return json.loads((gc/f'ui/packages/ui/src/data/{kind}.dm.json').read_text())['data']
 weapons={v['id']:k for k,v in catalog('weapon').items()}
@@ -52,7 +75,13 @@ def run_gc(text,name,batch=0):
     i=next(i for i,c in enumerate(d['character_details']) if c['name']==name)
     stats=s['character_dps'][i]
     if stats['mean']<=0:raise Unsupported('No personal damage in this rotation.')
-    return dict(damage=stats['mean'],teamDamage=s['dps']['mean'],sd=stats['sd'],n=s['iterations'],duration=s['duration']['mean'],
+    timing=[]
+    for j,unit in enumerate(d['character_details']):
+        actions=s['character_actions'][j].get('sources',{})
+        waits={k:v['mean'] for k,v in s['failed_actions'][j].items() if v['mean']>0}
+        timing.append(dict(unit=unit['name'],field=s['field_time'][j]['mean'],waits=waits,
+                           bursts=actions.get('burst',{}).get('mean',0),skills=actions.get('skill',{}).get('mean',0)))
+    return dict(timing=timing,lead=name,damage=stats['mean'],teamDamage=s['dps']['mean'],sd=stats['sd'],n=s['iterations'],duration=s['duration']['mean'],
         sources={k:v['mean'] for k,v in s['source_dps'][i]['sources'].items()},warnings=s.get('warnings'),config=text,
         members=[dict(unit=x['name'],rank=x.get('cons',0),weapon=x['weapon']['name'],refine=x['weapon'].get('refine',1),level=x['weapon']['level']) for x in d['character_details']],
         build=d['character_details'][i],version=d['sim_version'] or 'f5fcd806d62a716db6ea22f5fe4c5b8bdfa7e451')
@@ -87,14 +116,14 @@ def gi_build(c,raw):
             continue
         if sid not in sets:raise Unsupported(f'Artifact set {sid} is imported but its bonus is unsupported in gcsim.')
         gear+=f'{name} add set="{sets[sid]}" count={n};\n'
-    keys={'HP':'hp','ATK':'atk','DEF':'def','HP%':'hp%','ATK%':'atk%','DEF%':'def%','CRIT Rate':'cr','CRIT DMG':'cd','Energy Recharge':'er','Elemental Mastery':'em','Healing Bonus':'heal','Physical DMG':'phys%'}
     stats=bonus
     ids={e['flat']['icon']:e['reliquary'].get('appendPropIdList',[]) for e in equip if 'reliquary' in e}
     for r in c['gear'].values():
         for sub in [r[3],*r[4]]:
             stat=sub[0]
             v=exact_rolls(sub,ids[r[0]]) if sub[2] else sub[3]
-            k=keys.get(stat,stat.split()[0].lower()+'%')
+            if sub is r[3] and stat=='Elemental Mastery' and r[5]==5 and r[1]==20:v=186.5
+            k=stat_keys.get(stat,stat.split()[0].lower()+'%')
             stats[k]+=v if k in ('hp','atk','def','em') else v/100
     gear+=name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in stats.items())+';\n'
     return name,base,gear
@@ -136,7 +165,15 @@ def gi(c,raw,choice,edit=None):
                     if row['unit'] not in used or any(used[row['unit']][k]!=row[k] for k in ('rank','weapon','refine','level')):
                         raise Unsupported('gcsim could not apply all requested equipment. Check your team.')
             element=dict(Fire='pyro',Water='hydro',Electric='electro',Ice='cryo',Rock='geo',Wind='anemo',Grass='dendro').get(roster[name]['element'],'phys')
-            bench=benchmark.evaluate(name,lines,element,run,a)
+            bench=benchmark.evaluate(name,lines,element,run,a,gear)
+            growth=growth_line(name,c)
+            if growth:
+                # Identical seeds to isolate the effect of unfinished main stats.
+                try:
+                    enhanced=run(gear+growth,1000,1)
+                    bench['growth']=dict(damage=enhanced['damage'],warnings=enhanced.get('warnings'))
+                except (Unsupported,subprocess.TimeoutExpired):
+                    pass
             reason=None
             if edit.get('actions'):
                 reason='Custom rotation · preview only. Select a preset for a ranked benchmark.'
@@ -161,6 +198,9 @@ def custom_gi(name,base,clean,team,edit):
         text=re.sub(r'(?im)(^\s*'+unit+r'\s+char[^;]*?cons\s*=\s*)\d+',lambda m:m[1]+str(row['rank']),text)
         level=row.get('level',90)
         cap=next(x for x in (20,40,50,60,70,80,90) if x>=level)
+        prior=re.search(r'(?im)^\s*'+unit+r'\s+add\s+weapon\s*=\s*"([^"]+)"[^;]*?lvl\s*=\s*(\d+)/(\d+)',text)
+        if prior and prior[1]==row['weapon'] and int(prior[2])==level:
+            cap=int(prior[3])
         weapon=f'{unit} add weapon="{row["weapon"]}" refine={row["refine"]} lvl={level}/{cap};'
         return re.sub(r'(?im)^\s*'+unit+r'\s+add\s+weapon[^;]*;',lambda m:weapon,text)
     base=change(base,rows[0])

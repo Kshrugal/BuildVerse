@@ -2,7 +2,7 @@
 from collections import Counter
 from itertools import product
 from pathlib import Path
-import math,random,re,json
+import math,random,re
 
 root=Path(__file__).parent
 grade_file=root/'engines/fribbels/src/lib/scoring/dpsScore.ts'
@@ -15,13 +15,13 @@ def scale(d,a,b,c):
     return 100*(d-a)/(b-a) if d<b else 100+100*(d-b)/(c-b)
 
 high={'hp':298.75,'hp%':.0583,'atk':19.45,'atk%':.0583,'def':23.15,'def%':.0729,'cr':.0389,'cd':.0777,'er':.0648,'em':23.31}
-eff=json.loads((root/'affixes.json').read_text())
-low={k:high[k]*eff[str(501001+10*i)] for k,i in zip(high,[2,3,5,6,8,9,20,22,23,24])}
-mains={'hp':4780,'atk':311,'atk%':.466,'def%':.583,'hp%':.466,'em':187,'er':.518,'cr':.311,'cd':.622,'heal':.359,'phys%':.583,**{k+'%':.466 for k in 'cryo pyro hydro electro dendro geo anemo'.split()}}
+# KQM Calculation Standard 3, five-star average rolls.
+average={'hp':253.94,'hp%':.0496,'atk':16.54,'atk%':.0496,'def':19.68,'def%':.062,'cr':.0331,'cd':.0662,'er':.0551,'em':19.82}
+mains={'hp':4780,'atk':311,'atk%':.466,'def%':.583,'hp%':.466,'em':186.5,'er':.518,'cr':.311,'cd':.622,'heal':.359,'phys%':.583,**{k+'%':.466 for k in 'cryo pyro hydro electro dendro geo anemo'.split()}}
 def main_choices(lines,element):
     total=Counter()
-    for k,v in re.findall(r'([a-z]+%?)\s*=\s*([.\d]+)',lines.lower()):
-        if k in mains:total[k]+=float(v)
+    for k,v,n in re.findall(r'([a-z]+%?)\s*=\s*([.\d]+)(?:\s*\*\s*(\d+))?',lines.lower()):
+        if k in mains:total[k]+=float(v)*int(n or 1)
     shared=['atk%','hp%','def%','em']
     gob=shared+[k for k in mains if k.endswith('%') and k not in shared and total[k]>.4]
     def fit(combo):
@@ -53,11 +53,10 @@ def plan(main,weights,perfect,seed=0):
     for _ in range(5 if perfect else 4):
         for i in sorted(range(5),key=lambda j:-max(weights[k] for k in pieces[j])):
             def gain(k):
-                cap=10-2*main.count(k)
-                excess=max(0,counts[k]-cap)
-                penalty=1 if perfect else (excess+1)**.75-excess**.75
-                return weights[k]*penalty/(1+counts[k]*(.085 if k in ('cr','cd') else .045))
-            k=max(pieces[i],key=gain)
+                return weights[k]/(1+counts[k]*(.085 if k in ('cr','cd') else .045))
+            # Two fixed starts plus up to two distributed rolls per eligible slot.
+            eligible=[k for k in pieces[i] if perfect or counts[k]<2+2*(5-main.count(k))]
+            k=max(eligible,key=gain)
             pieces[i][k]+=1
             counts[k]+=1
     return pieces
@@ -66,9 +65,7 @@ def stats_line(name,main,pieces,perfect):
     values=Counter()
     for k in main:values[k]+=mains[k]
     for k,n in sum(pieces,Counter()).items():
-        threshold=10-2*main.count(k)
-        if not perfect and n>threshold:n=threshold+(n-threshold)**.75
-        values[k]+=n*(high if perfect else low)[k]
+        values[k]+=n*(high if perfect else average)[k]
     return name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in values.items())+';\n'
 
 def auto_weights(weights):
@@ -89,21 +86,44 @@ def guard(result,reason=None):
         result['unranked']=reason
     return result
 
-def evaluate(name,lines,element,run,actual):
+def select_plan(main,weights,perfect,seed=0):
+    if perfect:return plan(main,weights,True,seed)
+    # A single random placement of the fixed rolls can strand upgrade slots.
+    # Compare placements cheaply before paying for combat simulations.
+    def merit(pieces):
+        counts=sum(pieces,Counter())
+        return sum(weights[k]*math.log1p(counts[k]*.05) for k in high)
+    return max((plan(main,weights,False,seed*16+i) for i in range(16)),key=merit)
+
+def score_bounds(actual,z,b,c):
+    # Four two-sided normal intervals at 98.75% each. Bonferroni gives
+    # approximately 95% simultaneous coverage, conditional on the search.
+    def span(x):
+        radius=2.498*x['sd']/math.sqrt(x['n'])
+        return x['damage']-radius,x['damage']+radius
+    (lo,hi),a,m,t=map(span,(actual,z,b,c))
+    if a[1]>=m[0] or m[1]>=t[0]:return None
+    # Check all corners, including extrapolations outside the anchors.
+    scores=[scale(d,*refs) for d in (lo,hi) for refs in product(a,m,t)]
+    return min(scores),max(scores)
+
+def evaluate(name,lines,element,run,actual,equipped):
     sets='\n'.join(x for x in lines if re.search(r'\badd\s+set',x))+'\n'
     main=main_choices('\n'.join(lines),element)
     def gear(m,p=(),perfect=False):
         return sets+stats_line(name,m,p,perfect)
+    cache={}
     def trial(text):
-        return run(text,96)['damage']
-    # Probe relevant stats with the real team, including reactions, crit caps and ER.
-    probe=gear(main,[Counter({k:2 for k in high})],True)
-    base=trial(probe)
-    weights={}
-    for k in high:
-        if k in ('hp','atk','def'):
-            continue
-        weights[k]=max(0,trial(probe+f'{name} add stats {k}={high[k]*6:.7f};\n')/base-1)
+        if text not in cache:cache[text]=run(text,96)['damage']
+        return cache[text]
+    def probe(text,rolls):
+        base=trial(text)
+        return {k:max(0,trial(text+f'{name} add stats {k}={high[k]*rolls:.7f};\n')/base-1)
+                for k in high if k not in ('atk','hp','def')}
+    # The search is independent of the imported equipment. Gear advice instead
+    # uses the imported set and stats, so capped CRIT and ER can lose value.
+    weights=probe(gear(main,[Counter({k:2 for k in high})]),6)
+    gains=probe(equipped,3)
     for k,r in [('atk',.4),('hp',.35),('def',.4)]:weights[k]=weights[k+'%']*r
     # Search alternative main stats around the preset. Keep the chosen mains
     # fixed across the three anchors so the only change is the roll budget.
@@ -117,28 +137,34 @@ def evaluate(name,lines,element,run,actual):
             w['cd']*=[1,1.4,.7,1,1,1.5][j]
             if j==3:w[primary]*=2
             if j==4:w['er']*=2
-            p=plan(m,w,perfect,j)
+            p=select_plan(m,w,perfect,j)
             candidates.append(p)
         unique={gear(m,p,perfect):p for p in candidates}
         text=max(unique,key=trial)
         return text,unique[text]
-    main=list(max(dict.fromkeys(map(tuple,variants)),key=lambda m:trial(gear(m,plan(m,weights,False)))))
+    secondary=max(['atk%','hp%','def%','em'],key=weights.get)
+    for i,choices in [(2,['er',secondary]),(3,[secondary,'em']),(4,[secondary])]:
+        variants.extend(main[:i]+[v]+main[i+1:] for v in choices)
+    def merit(m):
+        return trial(gear(m,select_plan(m,weights,False)))
+    main=list(max(dict.fromkeys(map(tuple,variants)),key=merit))
+    # A second pass allows multiple simultaneous changes to the preset.
+    for i,choices in [(2,[secondary,'er']), (3,[secondary,element+'%']), (4,['cr','cd',secondary])]:
+        main=max([main]+[main[:i]+[k]+main[i+1:] for k in choices],key=merit)
     normal,p1=best(main,False)
     perfect,p2=best(main,True)
     z=run(gear(main),1000,2)
     b=run(normal,1000,3)
     c=run(perfect,1000,4)
     anchors=[x['damage'] for x in [z,b,c]]
-    result=dict(autoWeights=auto_weights(weights),reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
+    result=dict(autoWeights=auto_weights(weights),gains=gains,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
         mains=main,allocations=[p1,p2],ratio=100*actual['damage']/b['damage'])
-    def var(x):return x['sd']**2/x['n']
-    if any(y['damage']-x['damage']<=1.96*math.sqrt(var(x)+var(y)) for x,y in ((z,b),(b,c))):
+    bounds=score_bounds(actual,z,b,c)
+    if not bounds:
         return dict(result,unranked='Reference damage overlaps or reverses. Choose a different rotation.')
     score=scale(actual['damage'],*anchors)
-    l,h=(z,b) if score<100 else (b,c)
-    span=h['damage']-l['damage']
-    t=(actual['damage']-l['damage'])/span
-    margin=196*math.sqrt(var(actual)+(1-t)**2*var(l)+t*t*var(h))/span
+    result['bounds']=bounds
+    margin=max(score-bounds[0],bounds[1]-score)
     if score>200+margin:
         return dict(result,unranked='This build beats the estimated ceiling. The reference search is inconclusive.')
     reason=None

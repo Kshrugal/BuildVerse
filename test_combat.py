@@ -28,6 +28,10 @@ class TestCombat(unittest.TestCase):
         self.assertGreater(out['margin'],0)
         self.assertAlmostEqual(out['ratio'],100*a['damage']/b['damage'])
         self.assertEqual(a['n'],1000)
+        self.assertEqual(len(a['timing']),4)
+        self.assertAlmostEqual(sum(r['field'] for r in a['timing']),a['duration'],delta=.2)
+        self.assertEqual(len(out['gains']),7)
+        self.assertEqual(a['lead'],'amber')
         self.assertEqual(a['build']['weapon']['name'],'skywardharp')
         for k in ('weapon','talents','cons','level'):
             self.assertEqual(a['build'][k],b['build'][k])

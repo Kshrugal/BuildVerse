@@ -66,7 +66,7 @@ def genshin(data):
                 k=codes.get(code)
                 v=s['statValue']
                 return [props.get(k,code),str(v)+('' if k in (2,5,8,24) else '%'),counts[k],v,
-                        sum((6+i%10)/10 for i in r.get('appendPropIdList',[]) if i//10%100==k)
+                        sum(combat.rolls.get(str(i),(6+i%10)/10) for i in r.get('appendPropIdList',[]) if i//10%100==k)
                         if f['rankLevel']==5 and counts[k] else None]
             slot='BRACER NECKLACE SHOES RING DRESS'.split().index(f['equipType'][6:])
             gear[slot]=[f['icon'],r['level']-1,items['sets'].get(str(f.get('setId'))) or names.get(str(f.get('setNameTextMapHash')),'Artifact'),aff(f['reliquaryMainstat']),list(map(aff,f.get('reliquarySubstats',[]))),f['rankLevel']]
