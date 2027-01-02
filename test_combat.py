@@ -1,4 +1,4 @@
-import unittest, json, copy
+import unittest, json, copy, subprocess
 import combat, server
 
 class TestCombat(unittest.TestCase):
@@ -22,6 +22,24 @@ class TestCombat(unittest.TestCase):
         self.assertLess(combat.starrail(changed,'default',team)['score'],custom['score'])
         raw['relics'].pop()
         with self.assertRaises(combat.Unsupported):combat.starrail(raw,'custom')
+    def test_relic_grades_match_fribbels(self):
+        # score.js must give the same percentage and grade as Fribbels' RelicScorer.
+        raw=json.loads((combat.root/'fixtures/saber.json').read_text())
+        form=dict(role='dps',avatarId=str(raw['id']),rank=raw['rank'],
+            equipment=dict(tid=raw['light_cone']['id'],rank=raw['light_cone']['rank']),
+            relicList=[dict(tid=r['id'],level=r['level'],main_affix=r['main_affix'],subAffixList=r['sub_affix']) for r in raw['relics']])
+        node=str(combat.eng/'bin/node')
+        fribbels=json.loads(subprocess.run([node,str(combat.eng/'fribbels/.leaderboard-build/runLeaderboard.js'),'relics'],
+            input=json.dumps(form),text=True,capture_output=True,check=True).stdout.strip().splitlines()[-1])
+        c=dict(gear=server.hsr_gear(raw['relics']))
+        unit=str(raw['id'])
+        script=("const S=require('./public/score.js'),fs=require('fs');const c=JSON.parse(fs.readFileSync(0,'utf8'));"
+            "const w=JSON.parse(fs.readFileSync('hsr-weights.json'))[process.argv[1]],m=JSON.parse(fs.readFileSync('hsr-mains.json'))[process.argv[1]];"
+            "const s=S.summary('hsr',c,w,m);console.log(JSON.stringify(s.scores.map((n,i)=>[S.fmt(n),s.ratings[i]])))")
+        ours=json.loads(subprocess.run([node,'-e',script,unit],input=json.dumps(c),text=True,capture_output=True,check=True,cwd=combat.root).stdout)
+        parts=['Head','Hands','Body','Feet','PlanarSphere','LinkRope']
+        theirs={r['part']:[f"{r['percent']:.1f}",r['rating']] for r in fribbels}
+        self.assertEqual(ours,[theirs[p] for p in parts])
     def test_support(self):
         raw=json.loads((combat.root/'fixtures/saber.json').read_text())
         raw.update(id=1304,rank=0)
