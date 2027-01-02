@@ -20,6 +20,19 @@ const flower=piece('HP',{})
 flower[4]=[['CRIT Rate','',6,23.3,6],['CRIT DMG','',1,7.8,1],['ATK%','',1,5.8,1],['ATK','',1,19,1]]
 assert.equal(fmt(potential('gi',flower,weights)),'100.0')
 assert.equal(potential('gi',piece('CRIT Rate',{}),{'CRIT Rate':1}),null)
+// Raiden pieces from the reported showcase. CRIT DMG counts as much as CRIT Rate.
+const raiden={'ATK%':.5,'Elemental Mastery':.5,'Energy Recharge':.5,'CRIT Rate':1,'CRIT DMG':1}
+const art=(main,subs,rarity=5)=>[null,20,'',[main],subs.map(([k,v])=>[k,'',1,v]),rarity]
+const raidenFlower=art('HP',[['CRIT DMG',37.3],['CRIT Rate',3.9],['DEF',19],['Elemental Mastery',42]])
+const raidenGoblet=art('ATK%',[['DEF',37],['DEF%',11.7],['CRIT DMG',24.9],['ATK',14]])
+assert.equal(fmt(potential('gi',raidenFlower,raiden,0)),'83.7')
+assert.equal(fmt(potential('gi',raidenGoblet,raiden,3)),'41.8')
+const {rating}=new Function(source+';return {rating}')()
+assert.equal(rating('gi',raidenGoblet,41.7,raiden,3,{3:['Electro DMG']}),'A')
+// A main stat with no weight gets no grade, as in Fribbels.
+assert.equal(rating('gi',art('DEF%',[]),50,raiden,3,{3:['Electro DMG']}),'?')
+assert.equal(rating('gi',raidenFlower,83.7,raiden,0),'WTF')
+assert.equal(rating('gi',art('HP',[['CRIT Rate',10]],4),30,raiden,0),'?')
 console.log('Saber and artifact scoring checks passed')
 const {peerRank,matchedScore}=require('./public/rarity')
 const sample=Array.from({length:100},(_,i)=>i)
