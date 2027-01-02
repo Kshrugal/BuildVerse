@@ -80,11 +80,11 @@ lock=threading.Lock()
 profiles={}
 engine_slots=threading.Semaphore(2)
 @lru_cache(maxsize=128)
-def simulate(game,packed,choice):
+def simulate(game,packed,choice,role='dps'):
     c,raw,edit=json.loads(packed)
     with engine_slots:
         try:
-            return combat.starrail(raw,choice,edit) if game=='hsr' else combat.gi(c,raw,choice,edit)
+            return combat.starrail(raw,choice,edit,role) if game=='hsr' else combat.gi(c,raw,choice,edit)
         except combat.Unsupported as e:return dict(error=str(e))
         except subprocess.TimeoutExpired:return dict(error="Simulation timed out. Try another rotation.")
 def saved(game,uid):
@@ -127,13 +127,13 @@ def store(game,uid,result,file=False):
     tmp.chmod(0o600)
     tmp.replace(path)
     return result
-def simulation(game,uid,cid,choice,edit=None):
+def simulation(game,uid,cid,choice,edit=None,role='dps'):
     p=read_account(game,uid) or profile(game,uid)
     c=next((x for x in p['chars'] if x['id']==cid),None)
     if not c:return dict(error='Character no longer in showcase. Refresh your UID.')
     raw=p['_source'][cid]
     edit=accounts.validate(game,edit,cid,p)
-    return dict(sim=simulate(game,json.dumps([c,raw,edit]),choice),character=c,members=p['_members'])
+    return dict(sim=simulate(game,json.dumps([c,raw,edit]),choice,role),character=c,members=p['_members'])
 
 def profile(game,uid):
     key=game+uid
@@ -183,13 +183,15 @@ class Handler(BaseHTTPRequestHandler):
                 weights=s.get('autoWeights') if game=='gi' else json.loads((root/'hsr-weights.json').read_text()).get(c['member']['unit'])
                 if not weights or not any(weights.values()):raise ValueError(s.get('error') or 'Auto weights unavailable for this build.')
                 normalized=dict(c,gear={str(k):v for k,v in c['gear'].items()})
-                out=dict(farm=farming.report(game,normalized,weights),character=c,
+                out=dict(farm=farming.report(game,normalized,weights,data.get("targetDrops")),character=c,
                          score=s.get('score'),choice=s.get('choice'),reason=s.get('unranked') or s.get('error'),
                          warnings=s.get('warnings',[]))
             elif action=='simulate':
                 choice=data.get('choice','')
                 if not re.fullmatch('[a-zA-Z0-9_-]{0,100}',choice):raise ValueError('Invalid preset.')
-                out=simulation(game,uid,data['cid'],choice,data.get('edit'))
+                role=data.get('role','dps')
+                if role not in ('dps','buffer','heal','shield') or (game=='gi' and role!='dps'):raise ValueError('Invalid role.')
+                out=simulation(game,uid,data['cid'],choice,data.get('edit'),role)
             else:
                 with lock:
                     profiles.pop(game+uid,None)

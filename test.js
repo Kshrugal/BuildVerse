@@ -75,3 +75,17 @@ uiState.teams[hsrBuild.key]='team2'
 assert.equal(ui.requestFor(hsrBuild).choice,'team2')
 assert.equal(ui.simKey(hsrBuild),ui.simKey(hsrBuild,true))
 console.log('Default benchmark and team preview checks passed')
+
+const {matchedBand}=require('./public/rarity')
+assert.equal(matchedBand(.95,100,sample),null)
+const band=matchedBand(.5,100,sample)
+assert.ok(band[0]<49.5&&band[1]>49.5)
+const editor=require('node:fs').readFileSync('public/editor.js','utf8')
+const match=new Function(editor.slice(editor.indexOf('function compatibleRotation'),editor.indexOf('async function teamEditor'))+';return compatibleRotation')()
+const presets=[{id:'demo',team:['a','b','c','d'],requirements:{b:2}}]
+const party=['a','c','d','b'].map(unit=>({unit,rank:1}))
+assert.equal(match(presets,party),undefined)
+party[3].rank=2
+assert.equal(match(presets,party).id,'demo')
+party[3].unit='x'
+assert.equal(match(presets,party),undefined)

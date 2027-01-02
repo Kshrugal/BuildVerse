@@ -78,7 +78,7 @@ def auto_weights(weights):
 def guard(result,reason=None):
     score=result.get('score')
     if score is None:return result
-    if score<0:reason=reason or 'Below the main-stat baseline. Check artifact levels, sets and main stats.'
+    if score<0:reason=reason or 'Below the main-stat baseline. Check gear levels, sets and main stats.'
     if score>200:reason=reason or 'Above the estimated ceiling. Reference search inconclusive.'
     if reason:
         result.pop('score')
@@ -107,6 +107,22 @@ def score_bounds(actual,z,b,c):
     scores=[scale(d,*refs) for d in (lo,hi) for refs in product(a,m,t)]
     return min(scores),max(scores)
 
+def transfers(main,pieces,perfect):
+    """Move one upgrade between existing stats on a single piece."""
+    counts=sum(pieces,Counter())
+    seen=set()
+    for i,piece in enumerate(pieces):
+        for src,n in piece.items():
+            if n<=1:continue
+            for dst in piece:
+                if src==dst or (src,dst) in seen:continue
+                if not perfect and counts[dst]>=2+2*(5-main.count(dst)):continue
+                seen.add((src,dst))
+                candidate=[p.copy() for p in pieces]
+                candidate[i][src]-=1
+                candidate[i][dst]+=1
+                yield candidate
+
 def evaluate(name,lines,element,run,actual,equipped):
     sets='\n'.join(x for x in lines if re.search(r'\badd\s+set',x))+'\n'
     main=main_choices('\n'.join(lines),element)
@@ -119,12 +135,11 @@ def evaluate(name,lines,element,run,actual,equipped):
     def probe(text,rolls):
         base=trial(text)
         return {k:max(0,trial(text+f'{name} add stats {k}={high[k]*rolls:.7f};\n')/base-1)
-                for k in high if k not in ('atk','hp','def')}
+                for k in high}
     # The search is independent of the imported equipment. Gear advice instead
     # uses the imported set and stats, so capped CRIT and ER can lose value.
     weights=probe(gear(main,[Counter({k:2 for k in high})]),6)
     gains=probe(equipped,3)
-    for k,r in [('atk',.4),('hp',.35),('def',.4)]:weights[k]=weights[k+'%']*r
     # Search alternative main stats around the preset. Keep the chosen mains
     # fixed across the three anchors so the only change is the roll budget.
     primary=max(['atk%','hp%','def%','em','er'],key=weights.get)
@@ -140,7 +155,14 @@ def evaluate(name,lines,element,run,actual,equipped):
             p=select_plan(m,w,perfect,j)
             candidates.append(p)
         unique={gear(m,p,perfect):p for p in candidates}
-        text=max(unique,key=trial)
+        top=max(unique,key=trial)
+        # Refine the winner with legal one-upgrade moves. Keep the original
+        # finalist in the independent confirmation round to limit search noise.
+        for p in transfers(m,unique[top],perfect):
+            unique.setdefault(gear(m,p,perfect),p)
+        finalists=sorted(unique,key=trial,reverse=True)[:3]
+        if top not in finalists:finalists.append(top)
+        text=max(finalists,key=lambda t:run(t,256,6 if perfect else 5)['damage'])
         return text,unique[text]
     secondary=max(['atk%','hp%','def%','em'],key=weights.get)
     for i,choices in [(2,['er',secondary]),(3,[secondary,'em']),(4,[secondary])]:

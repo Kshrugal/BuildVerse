@@ -32,6 +32,10 @@ A source rank is specific to the published snapshot. The app shows the best list
 
 **Interpretation.** This is a strict replacement exercise. It ignores set restrictions, offsetting improvements across slots, synthesis, targeted crafting, rerolls, double rewards, recycling, energy costs and upgrade materials. It cannot recover time actually spent. Rare combinations can be far outside the observed sample. Read the result as model sensitivity, never as a promise or official drop rate.
 
+## Equal expected drops
+
+Select a complete five-star build in each game. We keep Genshin’s main stats fixed and multiply each slot’s current weighted substat target by the same factor. A binary search on the discrete drop distributions finds where Genshin’s expected drop count crosses the Star Rail total. The app shows the costs on either side and withholds impossible matches. A 115% target means roughly 15% more weighted substat value per slot. It tells you nothing directly about DPS. Different gear can reach the same damage in different ways.
+
 ## Contribute a player score
 
 1. Import your public UID and choose the character in **Rarity**. Run the estimate and select **Export this score**. Only export your own data or data shared with permission.
@@ -40,6 +44,6 @@ A source rank is specific to the published snapshot. The app shows the best list
 
 Use one exporter per account. The newest imported file for a contributor and character replaces the earlier one. The same browser excludes its own contributor ID. Separate installations, browser resets and reimporting removed profiles can create different IDs. Files are self-reported and can be edited. Avoid counting a local UID and an externally submitted copy of the same player.
 
-Only ranked default simulations with the same character form, levels, talents, weapon, refinement, unlocks and rotation qualify. Cooldown flags can remain. Percentiles use midranks, require 100 eligible peers with five strictly above and below, and show an approximate Wilson sampling interval. The other game's equivalent score uses linear interpolation between ordered scores at the same percentile. It is withheld in sparse tails or when either target lacks enough peers.
+Only ranked default simulations with the same character form, levels, talents, weapon, refinement, unlocks and rotation qualify. Cooldown flags can remain. Percentiles use midranks, require 100 eligible peers with five strictly above and below, and show an approximate Wilson sampling interval. The other game's equivalent score uses linear interpolation between ordered scores at the same percentile. The rough score range maps the sample percentile plus and minus 1.96 times the estimated standard error for two independent samples through the other distribution. Both endpoints must have enough tail observations. Ties, selection bias and correlated accounts can make the range unreliable. Version 0.7 ignores previous score files because the artifact search changed. Export fresh results for this version.
 
 This estimates standing among eligible contributors. A volunteer sample excludes unranked builds and can overrepresent invested players. To study actual farming time, collect prospective logs of all drops, energy spent, rerolls and crafting over the same period from a defined player population. Showcase snapshots alone cannot answer that question.

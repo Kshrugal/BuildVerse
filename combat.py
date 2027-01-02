@@ -47,6 +47,7 @@ sets={v['id']:k for k,v in catalog('artifact').items()}
 units={(v['id'],v.get('sub_id',0)):k for k,v in catalog('character').items()}
 roster=catalog('character')
 aliases=dict(re.findall(r'"(\w+)":\s+keys\.(\w+)',(gc/'pkg/shortcut/character.dm.go').read_text()))
+weapon_aliases={key:val.lower() for key,val in re.findall(r'"(\w+)":\s+keys\.(\w+)',(gc/'pkg/shortcut/weapon.dm.go').read_text())}
 templates=defaultdict(list)
 for file in sorted((gc/'scripts/golden/configs').glob('*.txt')):
     data=re.sub(r'#[^\n]*','',file.read_text(errors='replace')).strip()
@@ -79,9 +80,10 @@ def run_gc(text,name,batch=0):
     for j,unit in enumerate(d['character_details']):
         actions=s['character_actions'][j].get('sources',{})
         waits={k:v['mean'] for k,v in s['failed_actions'][j].items() if v['mean']>0}
-        timing.append(dict(unit=unit['name'],field=s['field_time'][j]['mean'],waits=waits,
+        timing.append(dict(dps=s['character_dps'][j]['mean'],unit=unit['name'],field=s['field_time'][j]['mean'],waits=waits,
                            bursts=actions.get('burst',{}).get('mean',0),skills=actions.get('skill',{}).get('mean',0)))
-    return dict(timing=timing,lead=name,damage=stats['mean'],teamDamage=s['dps']['mean'],sd=stats['sd'],n=s['iterations'],duration=s['duration']['mean'],
+    party={k:dict(mean=s[k]['mean'],sd=s[k]['sd']) for k in ('dps','hps','shp')}
+    return dict(party=party,timing=timing,lead=name,damage=stats['mean'],teamDamage=s['dps']['mean'],sd=stats['sd'],n=s['iterations'],duration=s['duration']['mean'],
         sources={k:v['mean'] for k,v in s['source_dps'][i]['sources'].items()},warnings=s.get('warnings'),config=text,
         members=[dict(unit=x['name'],rank=x.get('cons',0),weapon=x['weapon']['name'],refine=x['weapon'].get('refine',1),level=x['weapon']['level']) for x in d['character_details']],
         build=d['character_details'][i],version=d['sim_version'] or 'f5fcd806d62a716db6ea22f5fe4c5b8bdfa7e451')
@@ -135,12 +137,12 @@ def gi(c,raw,choice,edit=None):
     if not group:
         if not edit.get('actions'):raise Unsupported('Set up a custom rotation for '+name+' in Edit team & gear.')
         group=[(0,'manual',[row['unit'] for row in edit['members']],base+gear)]
-    def preset_cons(data):
-        m=re.search(r'(?im)^\s*'+name+r'\s+char[^;]*?cons\s*=\s*(\d+)',data)
+    def preset_cons(data,unit=name):
+        m=re.search(r'(?im)^\s*'+unit+r'\s+char[^;]*?cons\s*=\s*(\d+)',data)
         return int(m[1]) if m else 0
     user_cons=edit['lead']['rank'] if 'lead' in edit else (edit['members'][0]['rank'] if edit else int(c['rank'][1:]))
     group=sorted(group,key=lambda row:(preset_cons(row[3])>user_cons,row[0]!=0,abs(preset_cons(row[3])-user_cons)))
-    options=[dict(id=t,team=team,cons=preset_cons(cfg)) for _,t,team,cfg in group]
+    options=[dict(id=t,team=team,cons=preset_cons(cfg),requirements={k:preset_cons(cfg,k) for k in team}) for _,t,team,cfg in group]
     def portraits(names):
         return [roster.get(k,{}).get('icon_name') for k in names]
     for index,(_,t,team,data) in enumerate(group):
@@ -154,6 +156,7 @@ def gi(c,raw,choice,edit=None):
         if not n:clean='options iteration=1000 workers=4;\n'+clean
         clean=re.sub(r'\n\s*\n','\n',clean)
         try:
+            preset_party=clean
             if edit:
                 base,clean,team=custom_gi(name,base,clean,team,edit)
             def run(equipment,trials,batch=0):
@@ -166,6 +169,14 @@ def gi(c,raw,choice,edit=None):
                         raise Unsupported('gcsim could not apply all requested equipment. Check your team.')
             element=dict(Fire='pyro',Water='hydro',Electric='electro',Ice='cryo',Rock='geo',Wind='anemo',Grass='dendro').get(roster[name]['element'],'phys')
             bench=benchmark.evaluate(name,lines,element,run,a,gear)
+            if edit.get('members') and not edit.get('actions'):
+                # Keep the lead exactly as edited. Restore just the preset teammates.
+                try:
+                    control=run_gc(base+gear+preset_party,name,1)
+                    bench['control']=dict(damage=control['damage'],teamDamage=control['teamDamage'],
+                        members=control['members'],warnings=control.get('warnings'))
+                except (Unsupported,subprocess.TimeoutExpired,KeyError,StopIteration):
+                    pass
             growth=growth_line(name,c)
             if growth:
                 # Identical seeds to isolate the effect of unfinished main stats.
@@ -179,6 +190,8 @@ def gi(c,raw,choice,edit=None):
                 reason='Custom rotation · preview only. Select a preset for a ranked benchmark.'
             elif preset_cons(data)>a['build'].get('cons',0):
                 reason='Rotation assumes a higher constellation. Choose a compatible preset.'
+            elif edit.get('members') and any(row['rank']<preset_cons(data,row['unit']) for row in edit['members'][1:]):
+                reason='Teammate constellation below the rotation preset. Preview only.'
             elif len(c['gear'])<5:
                 reason='Equip all five artifacts to rank this build.'
             if reason:bench['unranked']=reason
@@ -201,9 +214,16 @@ def custom_gi(name,base,clean,team,edit):
         level=row.get('level',90)
         cap=next(x for x in (20,40,50,60,70,80,90) if x>=level)
         prior=re.search(r'(?im)^\s*'+unit+r'\s+add\s+weapon\s*=\s*"([^"]+)"[^;]*?lvl\s*=\s*(\d+)/(\d+)',text)
-        if prior and prior[1]==row['weapon'] and int(prior[2])==level:
+        same=prior and weapon_aliases.get(prior[1],prior[1])==weapon_aliases.get(row['weapon'],row['weapon'])
+        if same and int(prior[2])==level:
             cap=int(prior[3])
-        weapon=f'{unit} add weapon="{row["weapon"]}" refine={row["refine"]} lvl={level}/{cap};'
+        # Preserve simulator-specific passive settings only on the original weapon.
+        params=''
+        if same:
+            line=text[prior.start():text.index(';',prior.end())]
+            settings=re.search(r'(?i)\+params\b.*',line)
+            if settings:params=' '+settings[0]
+        weapon=f'{unit} add weapon="{row["weapon"]}" refine={row["refine"]} lvl={level}/{cap}{params};'
         return re.sub(r'(?im)^\s*'+unit+r'\s+add\s+weapon[^;]*;',lambda m:weapon,text)
     base=change(base,rows[0])
     if 'lead' in edit:return base,clean,team
@@ -238,10 +258,11 @@ def custom_gi(name,base,clean,team,edit):
             clean=change(clean,row)
     return base,clean,names
 
-def starrail(raw,choice,edit=None):
+def starrail(raw,choice,edit=None,role="dps"):
     if not raw.get('light_cone') or len(raw['relics'])!=6:
         raise Unsupported('Equip six relics and a light cone to run Fribbels.')
-    form=dict(avatarId=str(raw['id'])+('b1' if raw.get('enhanced') and 'b' not in str(raw['id']) else ''),
+    if role not in ('dps','buffer','heal','shield'):raise Unsupported('Unknown scoring role.')
+    form=dict(role=role,avatarId=str(raw['id'])+('b1' if raw.get('enhanced') and 'b' not in str(raw['id']) else ''),
         rank=raw['rank'],equipment=dict(tid=raw['light_cone']['id'],rank=raw['light_cone']['rank']),
         relicList=[dict(tid=r['id'],level=r['level'],main_affix=r['main_affix'],subAffixList=r['sub_affix']) for r in raw['relics']] if not raw.get('saved') else [])
     if raw.get('saved'):form['saved']=raw['saved']
@@ -254,5 +275,17 @@ def starrail(raw,choice,edit=None):
         print(p.stderr[-650:],flush=True)
         raise Unsupported('No usable Fribbels DPS setup for this build or team.')
     out=json.loads(p.stdout.strip().splitlines()[-1])
-    if out['ratio'] is None or out['score'] is None:raise Unsupported('No finite DPS benchmark.')
+    if 'error' in out:return out
+    if out['ratio'] is None or out['score'] is None:raise Unsupported('No finite benchmark for this role.')
+    if role=='dps' and (edit or choice.startswith('team')):
+        # Use the native default team with the same lead, LC and eidolons.
+        form.pop('team',None)
+        try:
+            ref=subprocess.run([*cmd[:-1],'default'],input=json.dumps(form),text=True,capture_output=True,timeout=45)
+            if not ref.returncode:
+                control=benchmark.guard(json.loads(ref.stdout.strip().splitlines()[-1]))
+                if control.get('damage'):
+                    out['control']={k:control.get(k) for k in ('damage','benchmark','score','team')}
+        except subprocess.TimeoutExpired:
+            pass
     return benchmark.guard(out)

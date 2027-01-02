@@ -2,7 +2,8 @@
 from collections import Counter
 from functools import lru_cache
 from itertools import combinations
-from math import fsum
+from math import fsum,isfinite
+from bisect import bisect_left
 
 # Aggregate observed substat lines, in the same order as the stat names.
 names = {
@@ -95,7 +96,7 @@ def rolls(game,values):
     extra=add(start,upgrade)
     return {k:(1-four[game])*start.get(k,0)+four[game]*extra.get(k,0) for k in set(start)|set(extra)}
 
-def estimate(game,slot,piece,weights):
+def estimate(game,slot,piece,weights,curves=None):
     keys=names[game]
     main=piece[3][0]
     rate=main_rate(game,slot,main)
@@ -112,9 +113,15 @@ def estimate(game,slot,piece,weights):
     for mask,p in groups(game,excluded).items():
         mixes[tuple(sorted((w[i],k=='SPD') for i,k in enumerate(keys) if mask&(1<<i)))]+=p
     # Compare within 0.01 max rolls to absorb display rounding.
+    distribution=Counter()
+    for mix,p in mixes.items():
+        for x,v in rolls(game,mix).items():distribution[x]+=v*p
+    points=sorted(distribution)
+    tail=[0.]*(len(points)+1)
+    for i in reversed(range(len(points))):tail[i]=tail[i+1]+distribution[points[i]]
     def chance(fraction):
-        return fsum(p*fsum(v for x,v in rolls(game,m).items() if x/1200>=value*fraction-.01)
-                    for m,p in mixes.items())
+        return tail[bisect_left(points,1200*(value*fraction-.01))]
+    if curves is not None:curves.append(lambda f:rate*chance(f))
     prob=chance(1)
     return dict(main=rate,conditional=prob,perSlot=rate*prob,near=rate*chance(.95),points=value)
 
@@ -123,11 +130,31 @@ def collection(probabilities):
     return fsum((-1)**(k+1)/sum(s) for k in range(1,len(probabilities)+1)
                 for s in combinations(probabilities,k))
 
-def report(game,c,weights):
+def match_budget(curves,target):
+    """Bracket a target on a discrete Genshin drop curve. Never extrapolate."""
+    def cost(f):
+        probs=[curve(f)/5 for curve in curves]
+        return collection(probs) if min(probs)>0 else None
+    if len(curves)!=5 or not isinstance(target,(int,float)) or not isfinite(target) or target<=0:return
+    lo,hi=0.,1.
+    if cost(lo)>target:return
+    while hi<256 and cost(hi) is not None and cost(hi)<target:lo,hi=hi,hi*2
+    for _ in range(36):
+        mid=(lo+hi)/2
+        value=cost(mid)
+        if value is not None and value<target:lo=mid
+        else:hi=mid
+    a,b=cost(lo),cost(hi)
+    if b is None or b<target:return
+    return dict(fraction=hi,lower=a,upper=b)
+
+def report(game,c,weights,target=None):
+    curves=[]
     size=len(main_counts[game])
-    pieces=[estimate(game,i,c['gear'][str(i)],weights) if str(i) in c['gear'] else None for i in range(size)]
+    pieces=[estimate(game,i,c['gear'][str(i)],weights,curves) if str(i) in c['gear'] else None for i in range(size)]
     pools=[pieces] if game=='gi' else [pieces[:4],pieces[4:]]
     def expectation(field):
         if all(p and p[field]>0 for p in pieces):
             return sum(collection([p[field]/len(pool) for p in pool]) for pool in pools)
-    return dict(pieces=pieces,expected=expectation('perSlot'),near=expectation('near'),weights=weights)
+    match=match_budget(curves,target) if game=='gi' and all(p and p['points']>0 for p in pieces) else None
+    return dict(pieces=pieces,match=match,expected=expectation('perSlot'),near=expectation('near'),weights=weights)

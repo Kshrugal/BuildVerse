@@ -8,5 +8,7 @@ fi
 if [[ ! -x engines/seeded || ! -x engines/bin/node || ! -f engines/fribbels/.leaderboard-build/runLeaderboard.js ]]; then
   echo "Installing the simulation engines. This takes several minutes on first launch."
   bash setup-engines.sh
+elif ! cmp -s run.ts engines/fribbels/src/buildverse.ts || [[ run.ts -nt engines/fribbels/.leaderboard-build/runLeaderboard.js ]]; then
+  bash build-engine.sh
 fi
 exec python3 server.py --open

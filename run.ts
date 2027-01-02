@@ -14,9 +14,13 @@ if(process.argv[2]==="weights"){console.log(JSON.stringify(Object.fromEntries(Ob
 globalThis.SEQUENTIAL_BENCHMARKS=true
 const raw=JSON.parse(readFileSync(0,'utf8'))
 const character=CharacterConverter.convert(raw)
-const configType=ScoringConfigType.DPS
+const configType=raw.role||ScoringConfigType.DPS
+const roles=Object.values(ScoringConfigType).filter(role=>resolveSimulationMetadata(character,role,DEFAULT_TEAM))
 const simulation=resolveSimulationMetadata(character,configType,DEFAULT_TEAM)
-if(!simulation)throw Error('Missing DPS simulation')
+if(!simulation){
+ console.log(JSON.stringify({error:'No Fribbels preset for this role.',roles}))
+ process.exit(0)
+}
 const options=[{id:'default',name:'Default'}]
 for(const [i,t] of (simulation.leaderboardTeams||[]).entries()){
  if(t.teammates?.length===3)options.push({id:'team'+i,name:t.teammates.map(x=>getGameMetadata().characters[x.characterId]?.name).join(' / ')})
@@ -38,4 +42,4 @@ const value=k=>r.x.getActionValueByIndex(StatKey[k],SELF_ENTITY_INDEX)
 const stats={ATK:value('ATK'),SPD:value('SPD'),'CRIT Rate':p.sourceEntityCR,'CRIT DMG':p.sourceEntityCD,'DMG %':p.sourceEntityElementDmgBoost+p.BOOST}
 const team=simulation.teammates.map(t=>({...t,name:getGameMetadata().characters[t.characterId].name,cone:getGameMetadata().lightCones[t.lightCone].name}))
 const members=[{unit:character.id,weapon:character.form.lightCone,rank:character.form.characterEidolon,refine:character.form.lightConeSuperimposition},...team.map(t=>({unit:t.characterId,rank:t.characterEidolon,weapon:t.lightCone,refine:t.lightConeSuperimposition}))]
-console.log(JSON.stringify({members,score:o.percent*100,grade:getSimScoreGrade(o.percent,true,6),damage:r.simScore,baseline:o.benchmarkBaselineScore,benchmark:o.benchmarkSimScore,max:o.perfectionSimScore,team,stats,rotation:r.rotationDamage,ratio:r.simScore/o.benchmarkSimScore*100,options,choice}))
+console.log(JSON.stringify({roles,role:configType,members,score:o.percent*100,grade:getSimScoreGrade(o.percent,true,6),damage:r.simScore,baseline:o.benchmarkBaselineScore,benchmark:o.benchmarkSimScore,max:o.perfectionSimScore,team,stats,rotation:r.rotationDamage,ratio:r.simScore/o.benchmarkSimScore*100,options,choice}))

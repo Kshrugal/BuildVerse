@@ -29,6 +29,12 @@ async function importRoster(){
 function actionsFor(){
  return '2 skill, burst; 3 skill, burst; 4 skill, burst; 1 skill, burst, attack:4'
 }
+function compatibleRotation(options,rows){
+ const units=new Set(rows.map(m=>m.unit))
+ if(units.size!==4)return
+ return options?.find(o=>o.id!=='manual'&&o.team?.length===4&&o.team.every(k=>units.has(k))&&
+  rows.every(r=>r.rank>=(o.requirements?.[r.unit]??0)))
+}
 async function teamEditor(b){
  const s=separateTeam(b)?teamResult(b):result(b),hsr=b.p.game==='hsr',cat=(await library)[b.p.game],edit=state.edits?.[b.key]
  const owned=Object.values(s?.account||Object.fromEntries(b.p.chars.filter(c=>c.member).map(c=>[c.id,c.member])))
@@ -69,6 +75,7 @@ async function teamEditor(b){
  <small>${!hsr&&i?(r.owned?'Account artifacts and talents':manual?'Sample build for this character':'Preset artifacts and talents'):i?'Fribbels teammate assumptions':'Imported gear'}${own?.talents?.length&&(!i||r.owned)?' · '+(hsr?'Traces ':'Talents ')+own.talents.join(' / '):''}</small></div>`
  }).join('')}
  ${hsr?'<p>Fribbels uses max-level characters, traces and light cones. Teammate relic stats follow its combat model.</p>':`<label class="manual"><input type="checkbox" id="manual" ${manual?'checked':''}> Custom 90-second rotation · unranked preview</label>${manual?`<p>Use 1 for the lead and 2–4 for teammates. Separate steps with semicolons. Adjust the sample sequence to suit this team. The script repeats against one level 100 target.</p><textarea id="actions" maxlength="500">${esc(script)}</textarea>`:'<p>Uses the selected gcsim rotation. Swapping characters starts a custom action sequence.</p>'}`}
+ ${!hsr&&manual&&compatibleRotation(s?.options,rows)?'<button id="useRotation">Simulate with matching preset rotation</button>':''}
  <div class="applybar"><span id="editError"></span><button class="blue" id="applyTeam">Simulate team</button></div>`
  }
  function use(i){
@@ -98,14 +105,19 @@ async function teamEditor(b){
  if(el.dataset.original!==undefined){use(+el.dataset.original);draw()}
  if(el.id==='useAll'){rows.forEach((_,i)=>use(i));draw()}
  if(el.id==='resetTeam'){delete state.edits?.[b.key];delete state.leads?.[b.key];delete state.teams?.[b.key];dialog.close();render()}
- if(el.id==='applyTeam'){
+ if(el.id==='applyTeam'||el.id==='useRotation'){
+ const match=el.id==='useRotation'?compatibleRotation(s?.options,rows):null
  if(rows.some(r=>!r.unit||!r.weapon))return $('editError').textContent='Fill all four slots.'
  if(new Set(rows.map(r=>r.unit.replace(/b1$/,''))).size!==4)return $('editError').textContent='Choose four distinct characters.'
  if(!hsr&&!manual&&rows.some((r,i)=>initial[i]?.unit!==r.unit))return $('editError').textContent='Choose a custom rotation for these teammates.'
- if(!hsr&&manual&&!script.trim())return $('editError').textContent='Add a rotation.'
+ if(!hsr&&manual&&!match&&!script.trim())return $('editError').textContent='Add a rotation.'
  mode='dps';state.edits??={};state.teams??={}
  if(s?.choice)state.teams[b.key]=s.choice
- state.edits[b.key]={members:rows,actions:!hsr&&manual?script:''}
+ if(match){
+ state.teams[b.key]=match.id
+ const teammates=match.team.filter(k=>k!==lead.unit).map(k=>rows.find(r=>r.unit===k))
+ state.edits[b.key]={members:[rows[0],...teammates],actions:''}
+ }else state.edits[b.key]={members:rows,actions:!hsr&&manual?script:''}
  dialog.close();render()
  }
  }

@@ -50,3 +50,11 @@ class TestFarming(unittest.TestCase):
         self.assertAlmostEqual(f.estimate('gi',0,gear,w)['perSlot'],1)
         gear[5]=4
         self.assertIsNone(f.estimate('gi',0,gear,w))
+
+    def test_budget(self):
+        curves=[lambda x:1 if x<1 else .5 if x<2 else 0]*5
+        m=f.match_budget(curves,18)
+        self.assertAlmostEqual(m['fraction'],1)
+        self.assertLess(m['lower'],18)
+        self.assertGreater(m['upper'],18)
+        for target in [1,100,None,float('nan')]:self.assertIsNone(f.match_budget(curves,target))

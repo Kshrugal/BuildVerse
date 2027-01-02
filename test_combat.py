@@ -12,13 +12,29 @@ class TestCombat(unittest.TestCase):
         self.assertEqual(int(custom['stats']['ATK']),7820)
         self.assertEqual(int(custom['stats']['CRIT DMG']*1000),4662)
         self.assertAlmostEqual(custom['ratio'],100*custom['damage']/custom['benchmark'])
-        self.assertNotAlmostEqual(combat.starrail(raw,'default')['damage'],custom['damage'])
+        default=combat.starrail(raw,'default')
+        self.assertNotAlmostEqual(default['damage'],custom['damage'])
+        self.assertEqual(default['damage'],custom['control']['damage'])
+        self.assertEqual(default['benchmark'],custom['control']['benchmark'])
         changed=copy.deepcopy(raw)
         changed['relics'][0]['sub_affix'][1]['count']=1
         changed['relics'][0]['sub_affix'][1]['step']=0
         self.assertLess(combat.starrail(changed,'default',team)['score'],custom['score'])
         raw['relics'].pop()
         with self.assertRaises(combat.Unsupported):combat.starrail(raw,'custom')
+    def test_support(self):
+        raw=json.loads((combat.root/'fixtures/saber.json').read_text())
+        raw.update(id=1304,rank=0)
+        raw['light_cone'].update(id=23021)
+        d=combat.starrail(raw,'')
+        self.assertIn('shield',d['roles'])
+        self.assertNotIn('score',d)
+        r=combat.starrail(raw,'',role='shield')
+        self.assertEqual(r['role'],'shield')
+        self.assertGreater(r['damage'],0)
+        self.assertLess(r['baseline'],r['benchmark'])
+        with self.assertRaises(combat.Unsupported):combat.starrail(raw,'',role='invalid')
+
     def test_amber(self):
         d=json.loads((combat.root/'fixtures/amber.json').read_text())
         c=server.genshin(d)['chars'][0]
@@ -30,7 +46,10 @@ class TestCombat(unittest.TestCase):
         self.assertEqual(a['n'],1000)
         self.assertEqual(len(a['timing']),4)
         self.assertAlmostEqual(sum(r['field'] for r in a['timing']),a['duration'],delta=.2)
-        self.assertEqual(len(out['gains']),7)
+        self.assertEqual(len(out['gains']),10)
+        self.assertAlmostEqual(sum(t['dps'] for t in a['timing']),a['teamDamage'],delta=1)
+        self.assertEqual(a['party']['dps']['mean'],a['teamDamage'])
+        self.assertEqual(a['members'],b['members'])
         self.assertEqual(a['lead'],'amber')
         self.assertEqual(a['build']['weapon']['name'],'skywardharp')
         for k in ('weapon','talents','cons','level'):

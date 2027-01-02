@@ -12,12 +12,19 @@ function matchedScore(p,scores){
  const score=sorted[i]+(pos-i)*(sorted[i+1]-sorted[i])
  return peerRank(score,scores)==null?null:score
 }
+function matchedBand(p,n,scores){
+ if(p==null||n<100||scores.length<100)return null
+ // Widen for independent empirical CDF error in both samples.
+ const margin=1.96*Math.sqrt(p*(1-p)*(1/n+1/scores.length))
+ const band=[p-margin,p+margin].map(q=>matchedScore(q,scores))
+ return band.includes(null)?null:band
+}
 function cohortKey(c){
  const m=c.member
  return JSON.stringify([c.id,String(c.lv),m.unit,m.rank,m.weapon,m.refine,m.level,m.talents,c.weapon?.slice(2)])
 }
 // Only statistics for the default rotation. No UIDs, player names or gear.
-const studyVersion='BuildVerse-default-0.4'
+const studyVersion='BuildVerse-default-0.7'
 function validateSample(row){
  const {version,id,game,group,rotation,score}=row||{}
  if(version!==studyVersion||!['hsr','gi'].includes(game)||typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id)||
@@ -49,7 +56,7 @@ function sampleRange(p,n){
  const z=1.96,v=z*z/n,c=(p+v/2)/(1+v),d=z*Math.sqrt((p*(1-p)+v/4)/n)/(1+v)
  return [Math.max(0,c-d),Math.min(1,c+d)]
 }
-function readPool(){return JSON.parse(localStorage.getItem('bv-peer-v1')||'[]').map(validateSample)}
+function readPool(){return JSON.parse(localStorage.getItem('bv-peer-v1')||'[]').filter(r=>r?.version===studyVersion).map(validateSample)}
 function mergePool(rows){
  const unique=new Map()
  for(const row of rows){
@@ -122,8 +129,8 @@ function openRarity(){
   if(!confirm('Remove all imported score files from this browser?'))return
   localStorage.removeItem('bv-peer-v1');poolStatus.textContent='Imported scores cleared.';reset()
  }
- async function run(b){
-  const d=await post('/farm/'+b.p.game+'/'+b.p.uid,{cid:b.c.id})
+ async function run(b,targetDrops){
+  const d=await post('/farm/'+b.p.game+'/'+b.p.uid,{cid:b.c.id,targetDrops})
   if(cohortKey(d.character)!==cohortKey(b.c)||JSON.stringify(d.character.gear)!==JSON.stringify(b.c.gear))throw Error('Refresh this UID before comparing.')
   return d
  }
@@ -134,14 +141,21 @@ function openRarity(){
   const results=[]
   try{
    const pool=readPool()
+   let source
    for(const [i,list] of rosters.entries()){
     const b=list[inputs[i].value]
     if(!b)continue
     status.textContent='Simulating '+b.c.name+' with the default team…'
     try{
-     const d=await run(b)
+     const d=await run(b,source?.farm.expected)
+     if(i===0)source=d
      if(!active())return
      out.insertAdjacentHTML('beforeend',farmView(b,d,i))
+     if(i===1&&source?.farm.expected&&d.farm.expected){
+      const m=d.farm.match
+      const msg=m?'Scaling each '+esc(b.c.name)+' artifact’s weighted substat target to about '+(100*m.fraction).toFixed(1)+'% of its current value crosses the '+esc(source.character.name)+' drop budget. The model jumps from ~'+prettyCount(m.lower)+' to ~'+prettyCount(m.upper)+' drops.':'No attainable crossing for these main stats and weighted substats.'
+      out.insertAdjacentHTML('beforeend','<div class="farmcard" style="grid-column:1/-1"><h3>Equal expected drops</h3>'+msg+'<p>Same main stats, any set. This compares five-star drops only. Resin, power, crafting and player rarity are excluded. DPS grades stay unchanged.</p></div>')
+     }
      const row=sample(b,d)
      if(!row)continue
      $('share'+i).onclick=()=>{
@@ -172,10 +186,12 @@ function openRarity(){
    }
    if(results.length===2&&results.every(r=>r.p!=null))for(const a of results){
     const other=results.find(r=>a!==r),eq=matchedScore(a.p,other.scores)
-    if(eq!=null)a.el.textContent+=' · Same sample rarity on '+other.b.c.name+' ≈ '+fmt(eq)+'%'
+    const band=matchedBand(a.p,a.scores.length,other.scores)
+    if(eq!=null&&band)a.el.textContent+=' · Estimated '+other.b.c.name+' score at that sample percentile ≈ '+fmt(eq)+'% (rough range '+fmt(band[0])+'–'+fmt(band[1])+'%)'
+    else a.el.textContent+=' · Insufficient tail data for a cross-game match'
    }
    status.textContent=''
   }finally{controls.forEach(e=>e.disabled=false)}
  }
 }
-if(typeof module!=='undefined')module.exports={peerRank,matchedScore,cohortKey,validateSample,mergePool,peersFor,sampleRange,studyVersion}
+if(typeof module!=='undefined')module.exports={matchedBand,peerRank,matchedScore,cohortKey,validateSample,mergePool,peersFor,sampleRange,studyVersion}

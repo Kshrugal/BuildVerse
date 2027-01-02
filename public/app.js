@@ -102,8 +102,8 @@ function weightList(b){
 }
 function board(){
  const list=ranking()
- return `<section class="board"><h1>Build comparison</h1> ${modeBar()}<p>${mode==='dps'?'Ranked against each character’s own reference. Close scores with overlapping ranges may change order. Scores do not measure farming time. Genshin uses the default team for each lead. Team previews stay in Showcase. Star Rail uses damage per combo. <button data-scale>Scoring and grades</button>':'Ranked by average substat score. Different weights can change the ranking. <button data-info>How it works</button>'}</p>
- ${list.length?'<button class="blue download" data-save>Export PNG</button>':''}<div class="cards">${list.map((b,i)=>`<article>${mode==='dps'&&result(b)?.score!=null?'<span class="place">#'+(1+list.filter(x=>result(x)?.score!=null&&+fmt(result(x).score)>+fmt(result(b).score)).length)+'</span>':''}<button class="remove" data-pin="${b.key}" aria-label="Unpin">×</button><button class="avatar" data-open="${b.key}">${img(b.c.icon)}</button>
+ return `<section class="board"><h1>Build comparison</h1> ${modeBar()}<p>${mode==='dps'?'Places are within each game among pinned builds. Each character has its own reference. Close scores with overlapping ranges may change order. Scores do not measure farming time. Genshin uses the default team for each lead. Team previews stay in Showcase. Star Rail uses damage per combo. <button data-scale>Scoring and grades</button>':'Ranked by average substat score. Different weights can change the ranking. <button data-info>How it works</button>'}</p>
+ ${list.length?'<button class="blue download" data-save>Export PNG</button>':''}<div class="cards">${list.map((b,i)=>`<article>${mode==='dps'&&result(b)?.score!=null?'<span class="place">'+b.p.game.toUpperCase()+' #'+(1+list.filter(x=>x.p.game===b.p.game&&result(x)?.score!=null&&+fmt(result(x).score)>+fmt(result(b).score)).length)+'</span>':''}<button class="remove" data-pin="${b.key}" aria-label="Unpin">×</button><button class="avatar" data-open="${b.key}">${img(b.c.icon)}</button>
  <h2>${esc(b.c.name)}</h2>${esc(b.p.name)} · ${b.p.uid}<p>${games[b.p.game]} · Lv${b.c.lv} · ${loadout(b).rank} · ${loadout(b).weapon?.[2]||'—'}<br>${esc(loadout(b).name)}</p>
  ${mode==='dps'?simView(b,true):`<h2 class="gold">${b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total)}</h2>
  ${slots[b.p.game].map((slot,j)=>line([slot,b.c.gear[j]?scoreText(b.scores[j]):'Empty'])).join('')}
@@ -172,6 +172,7 @@ $('screen').onclick=e=>{
  if(d.live)return openBoards(build(d.live))
  if('edit'in d)return teamEditor(build(current())).catch(e=>$('notice').textContent=e.message)
  if('defaultteam'in d)return selectTeam(current(),'')
+ if(d.role)return roleView(build(current()),d.role)
  if(d.teamdetails)return breakdown(d.teamdetails,true)
  if('reset'in d){delete state.leads?.[current()];delete state.edits?.[current()];delete state.teams?.[current()];sims.clear();return render()}
  if('scale'in d)return explain()

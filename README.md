@@ -37,6 +37,8 @@ Open **Simulation details** on a Genshin build to check field time and energy de
 
 [Fribbels](https://github.com/fribbels/hsr-optimizer) powers Star Rail benchmarks. Genshin estimates use [gcsim](https://github.com/genshinsim/gcsim). Auto weights use Fribbels character data or simulated Genshin stat gains. Genshin uses the default team for the comparison grade. Changing teammates produces a separate team score in Showcase. Star Rail follows the selected Fribbels team. Custom Genshin scripts are unranked previews. Matching percentages don’t guarantee equal farming difficulty. **Rarity** estimates relative standing when enough comparable profiles are saved.
 
+Open **Simulation details** to see how a teammate change affects damage with the same lead. Genshin shows individual DPS and party output. Star Rail offers separate support benchmarks where Fribbels supplies a preset. **Rarity → Estimate farming** compares expected five-star drops without changing anyone’s grade.
+
 UID lookup uses public showcases through Enka and Mihomo. For more characters, import a GOOD or Fribbels export. Akasha lookups send the selected Genshin UID to Akasha. Fribbels matching runs locally. BuildVerse does not upload your gear.
 
 Unofficial fan project. Game art and trademarks belong to their respective owners.

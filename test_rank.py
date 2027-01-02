@@ -68,6 +68,24 @@ class RankTests(unittest.TestCase):
         row=dict(unit='amber',weapon='skywardharp',level=80,rank=0,refine=2)
         result,_,_=combat.custom_gi('amber',base,'',['amber'],dict(members=[row]))
         self.assertIn('refine=2 lvl=80/90',result)
+        base=base[:-1]+' +params=[stacks=2];'
+        def apply(w):return combat.custom_gi('amber',base,'',['amber'],dict(lead=dict(row,weapon=w)))[0]
+        self.assertIn('+params=[stacks=2]',apply('skywardharp'))
+        self.assertNotIn('params',apply('favoniuswarbow'))
+
+    def test_legal_transfers(self):
+        mains=['hp','atk','er','pyro%','cd']
+        for perfect in (True,False):
+            plan=bm.plan(mains,dict.fromkeys(bm.high,1),perfect)
+            moves=list(bm.transfers(mains,plan,perfect))
+            self.assertTrue(moves)
+            for cand in moves:
+                for a,b in zip(plan,cand):
+                    self.assertEqual(set(a),set(b))
+                    self.assertEqual(sum(a.values()),sum(b.values()))
+                    self.assertGreaterEqual(min(b.values()),1)
+                if not perfect:
+                    for k,v in sum(cand,Counter()).items():self.assertLessEqual(v,2+2*(5-mains.count(k)))
 
     def test_tiers(self):
         for threshold,letter in [(95,'S+'),(100,'SS'),(130,'WTF'),(140,'WTF+'),(150,'AEON')]:
