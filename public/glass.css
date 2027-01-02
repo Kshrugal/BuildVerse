@@ -45,3 +45,4 @@ body form select{min-width:164px}body form button,body form input{min-height:38p
 .sourceCard{overflow-wrap:anywhere}.sourceRow{padding:12px 0;border-top:1px solid #ffffff29;margin-top:10px}.sourceRow p{margin:5px 0}
 .sourceCard input{max-width:100%}.sourceCard a{color:#a9deff}#boardConsent{color:#c0d7f9}#liveBoards:empty{display:none}
 .rankPreview{display:block;margin:4px auto;color:#a8dfeb;font-variant-numeric:tabular-nums}
+.previewTitle{margin-top:14px;padding:10px 0 5px;border-top:1px solid #ffffff40;font-size:1.06em;font-weight:600;color:#9cdafa}

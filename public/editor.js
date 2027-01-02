@@ -30,7 +30,7 @@ function actionsFor(){
  return '2 skill, burst; 3 skill, burst; 4 skill, burst; 1 skill, burst, attack:4'
 }
 async function teamEditor(b){
- const s=result(b),hsr=b.p.game==='hsr',cat=(await library)[b.p.game],edit=state.edits?.[b.key]
+ const s=separateTeam(b)?teamResult(b):result(b),hsr=b.p.game==='hsr',cat=(await library)[b.p.game],edit=state.edits?.[b.key]
  const owned=Object.values(s?.account||Object.fromEntries(b.p.chars.filter(c=>c.member).map(c=>[c.id,c.member])))
  const account=k=>owned.find(m=>m.unit===k)
  const lead=b.c.member||s?.account?.[b.c.id]||s?.members?.[0]
@@ -38,6 +38,7 @@ async function teamEditor(b){
  const members=s?.members||s?.actual?.members||[lead,...owned.filter(m=>m.unit!==lead.unit).slice(0,3)]
  const initial=[members.find(m=>m.unit===lead.unit)||lead,...members.filter(m=>m.unit!==lead.unit)]
  const rows=structuredClone(edit?.members||initial)
+ if(!edit&&!hsr&&state.leads?.[b.key])rows[0]=structuredClone(state.leads[b.key])
  if(!edit&&!s?.actual&&!s?.members)for(const r of rows)r.owned=true
  while(rows.length<4)rows.push({unit:'',weapon:'',rank:0,refine:1,level:90})
  const prefix=hsr?'E':'C',ref=hsr?'S':'R'
@@ -54,7 +55,7 @@ async function teamEditor(b){
  }
  const portrait=x=>x?`<img src="${esc(x.icon)}" alt="" onerror="this.style.visibility='hidden'">`:'<span></span>'
  function draw(){
- $('modal').innerHTML=`<h2>Team setup</h2><p>Changes apply to the simulator. Your imported builds stay intact.</p>
+ $('modal').innerHTML=`<h2>Team setup</h2><p>Changes apply to the simulator. Your imported builds stay intact.${hsr?'':' The lead’s weapon and constellation affect both scores. Teammates and actions affect the team preview only.'}</p>
  <div class="groupTools"><button id="useAll">Use account builds</button><button id="resetTeam">Restore preset</button></div>
  ${rows.map((r,i)=>{
  const unit=cat.units[r.unit],w=cat.weapons[r.weapon],own=account(r.unit)
@@ -96,7 +97,7 @@ async function teamEditor(b){
  const el=e.target.closest('button');if(!el)return
  if(el.dataset.original!==undefined){use(+el.dataset.original);draw()}
  if(el.id==='useAll'){rows.forEach((_,i)=>use(i));draw()}
- if(el.id==='resetTeam'){delete state.edits?.[b.key];if(state.teams?.[b.key]==='manual')delete state.teams[b.key];dialog.close();render()}
+ if(el.id==='resetTeam'){delete state.edits?.[b.key];delete state.leads?.[b.key];delete state.teams?.[b.key];dialog.close();render()}
  if(el.id==='applyTeam'){
  if(rows.some(r=>!r.unit||!r.weapon))return $('editError').textContent='Fill all four slots.'
  if(new Set(rows.map(r=>r.unit.replace(/b1$/,''))).size!==4)return $('editError').textContent='Choose four distinct characters.'
@@ -112,7 +113,7 @@ async function teamEditor(b){
 async function explain(){
  const {grades}=await library
  modal(`<h2>DPS benchmark</h2><p>Each character is measured against three builds in the same scenario. Scores interpolate from the baseline to the benchmark and then to the ceiling.</p>
- <p>Star Rail uses the Fribbels engine. Genshin uses gcsim with five artifacts, a fixed team and a search over main stats and legal substat allocations. The 100% reference uses KQM average five-star rolls. A character can contribute little team damage and still beat their own reference. Check field time, burst counts and stat gains in Simulation details.</p>
+ <p>Star Rail uses the Fribbels engine. Genshin ranks your lead with a fixed default preset. The selected team score compares your build and its references in your chosen rotation. Genshin uses gcsim with five artifacts, a fixed team and a search over main stats and legal substat allocations. The 100% reference uses KQM average five-star rolls. A character can contribute little team damage and still beat their own reference. Check field time, burst counts and stat gains in Simulation details.</p>
  <div class="scale">${grades.map(([n,k])=>'<span><b>'+k+'</b> '+n+'%</span>').join('')}</div>
  <p>Below 40% Fribbels returns “?”. Grades measure relative performance. They do not establish equal farming time or player percentiles. Genshin estimates can vary with sampling and rotation choice.</p><button id="gearHelp">About substat scores</button>`)
  $('gearHelp').onclick=()=>{dialog.close();gearHelp()}

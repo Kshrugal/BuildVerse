@@ -10,6 +10,14 @@ UID lookup is limited to publicly showcased characters. Changing a showcase and 
 
 Changing the Genshin lineup switches to a 90-second custom script. Review the proposed actions before simulating. Slots 1–4 follow the editor order. Separate actions with commas and turns with semicolons. For example, `2 skill, burst; 3 skill; 4 skill, burst; 1 skill, attack:4, burst`. A preset can contain more sophisticated game-specific conditions. Inspect the actual gcsim input and warnings under **Simulation details**.
 
+## Why scores change with teams
+
+[Fribbels measures a build relative to a team and rotation](https://github.com/fribbels/hsr-optimizer/blob/main/docs/guides/en/benchmarks.md). Genshin presets can change reaction ownership, buff uptime, energy needs, field time and the reference artifact set. Even with identical equipped artifacts, both personal damage and the damage of the three reference builds can move.
+
+- **Build benchmark** runs the Genshin lead with its default team and rotation. Compare, PNG export and automatic stat weights use this result. The lead’s constellation, weapon level and refinement are honored. If the default cannot be scored, it stays unranked.
+- **Selected team** runs a separate simulation when you switch presets or edit teammates. It evaluates the equipped build and all three references under the selected conditions. Click the team score for its rotation details, or the build benchmark for default details. Custom action scripts remain previews.
+- **Use default team** preserves lead edits. **Restore preset** in the editor clears the edits. Rarity always uses the imported build. Star Rail still uses the Fribbels score for its active team.
+
 ## Understanding a low score
 
 Open **Simulation details**. Compare personal DPS with the character’s reference, then check field time, skill and burst counts, and delays. The [gcsim warning collector](https://github.com/genshinsim/gcsim/blob/f5fcd806d62a716db6ea22f5fe4c5b8bdfa7e451/pkg/agg/warnings/warnings.go) flags a delay category when team waits average at least one second per run. The table also shows shorter character waits.

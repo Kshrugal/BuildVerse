@@ -51,3 +51,27 @@ const aka=ranks.boardResults({at:0,boards:[{name:'<test>',weapon:'bow',code:'1',
 assert.match(aka,/Approx. #20/)
 assert.ok(!aka.includes('<test>'))
 console.log('Leaderboard display checks passed')
+const combatJS=require('node:fs').readFileSync('public/combat.js','utf8')
+const uiState={teams:{},edits:{},leads:{}}
+const ui=new Function('state',combatJS+';return {requestFor,simKey,result,teamResult,ranking,sims,separateTeam}')(uiState)
+const lead={unit:'amber',rank:0,weapon:'skywardharp',refine:1,level:90}
+const giBuild={key:'gi:amber',p:{game:'gi',fetched:1},c:{member:lead}}
+const initial=ui.simKey(giBuild)
+ui.sims.set(initial,{score:109,choice:'presetA'})
+uiState.teams[giBuild.key]='presetB'
+assert.equal(ui.simKey(giBuild),initial)
+assert.ok(ui.separateTeam(giBuild))
+assert.notEqual(ui.simKey(giBuild,true),initial)
+ui.sims.set(ui.simKey(giBuild,true),{score:52})
+assert.equal(ui.result(giBuild).score,109)
+assert.equal(ui.teamResult(giBuild).score,52)
+uiState.edits[giBuild.key]={members:[{...lead},{unit:'other'}],actions:'1 skill'}
+assert.equal(ui.simKey(giBuild),initial)
+uiState.edits[giBuild.key].members[0].refine=2
+assert.notEqual(ui.simKey(giBuild),initial)
+assert.deepEqual(ui.requestFor(giBuild).edit,{lead:{...lead,refine:2}})
+const hsrBuild={key:'hsr:first',p:{game:'hsr',fetched:1}}
+uiState.teams[hsrBuild.key]='team2'
+assert.equal(ui.requestFor(hsrBuild).choice,'team2')
+assert.equal(ui.simKey(hsrBuild),ui.simKey(hsrBuild,true))
+console.log('Default benchmark and team preview checks passed')

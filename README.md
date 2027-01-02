@@ -35,7 +35,7 @@ Open **Simulation details** on a Genshin build to check field time and energy de
 
 ## What the scores mean
 
-[Fribbels](https://github.com/fribbels/hsr-optimizer) powers Star Rail benchmarks. Genshin estimates use [gcsim](https://github.com/genshinsim/gcsim). Auto weights use Fribbels character data or simulated Genshin stat gains. Each comparison shows personal damage alongside its own reference. Custom Genshin scripts are unranked previews. Matching percentages don’t guarantee equal farming difficulty. **Rarity** estimates relative standing when enough comparable profiles are saved.
+[Fribbels](https://github.com/fribbels/hsr-optimizer) powers Star Rail benchmarks. Genshin estimates use [gcsim](https://github.com/genshinsim/gcsim). Auto weights use Fribbels character data or simulated Genshin stat gains. Genshin uses the default team for the comparison grade. Changing teammates produces a separate team score in Showcase. Star Rail follows the selected Fribbels team. Custom Genshin scripts are unranked previews. Matching percentages don’t guarantee equal farming difficulty. **Rarity** estimates relative standing when enough comparable profiles are saved.
 
 UID lookup uses public showcases through Enka and Mihomo. For more characters, import a GOOD or Fribbels export. Akasha lookups send the selected Genshin UID to Akasha. Fribbels matching runs locally. BuildVerse does not upload your gear.
 

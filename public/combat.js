@@ -1,14 +1,30 @@
 const sims=new Map(), pending=new Set()
 let mode='dps'
-function simKey(b){return [b.key,b.p.fetched,state.teams?.[b.key]||'',JSON.stringify(state.edits?.[b.key])].join('/')}
+// A Genshin comparison keeps only the lead loadout. A preview uses the full party.
+function leadEdit(key){return state.edits?.[key]?.members?.[0]||state.leads?.[key]}
+function requestFor(b,preview=false){
+ const choice=state.teams?.[b.key]||'',edit=state.edits?.[b.key]
+ if(b.p.game==='hsr')return {choice,edit}
+ if(preview&&edit)return {choice,edit}
+ const item=leadEdit(b.key),original=b.c.member
+ let lead
+ const fields=['unit','weapon','refine','level','rank']
+ if(item&&fields.some(k=>item[k]!==original?.[k]))lead=Object.fromEntries(fields.map(k=>[k,item[k]]))
+ return {choice:preview?choice:'',edit:lead?{lead}:undefined}
+}
+function simKey(b,preview=false){return JSON.stringify([b.key,b.p.fetched,requestFor(b,preview)])}
 function result(b){return sims.get(simKey(b))}
-async function simulate(b){
- const id=simKey(b)
+function teamResult(b){return sims.get(simKey(b,true))}
+function separateTeam(b){
+ return b.p.game==='gi'&&(!!state.edits?.[b.key]||!!state.teams?.[b.key]&&state.teams[b.key]!==result(b)?.choice)
+}
+async function simulate(b,preview=false){
+ const id=simKey(b,preview),request=requestFor(b,preview)
  if(sims.has(id)||pending.has(id))return
  pending.add(id)
  try{
  await library
- const data=await post('/simulate/'+b.p.game+'/'+b.p.uid,{cid:b.c.id,choice:state.teams?.[b.key]||'',edit:state.edits?.[b.key]})
+ const data=await post('/simulate/'+b.p.game+'/'+b.p.uid,{cid:b.c.id,...request})
  if(JSON.stringify(data.character.gear)!==JSON.stringify(b.c.gear)||JSON.stringify(data.character.weapon)!==JSON.stringify(b.c.weapon)||data.character.rank!==b.c.rank)throw Error('Refresh this UID to load the latest gear.')
  for(const c of b.p.chars)c.member=data.members[c.id]||c.member
  sims.set(id,{...data.sim,account:data.members})
@@ -23,7 +39,7 @@ const num=v=>Math.round(v).toLocaleString('en-US')
 const short=v=>fmt(v/1000)+'K'
 const pretty=s=>s[0].toUpperCase()+s.slice(1)
 function loadout(b){
- const lead=mode==='dps'&&state.edits?.[b.key]?.members[0],hsr=b.p.game==='hsr'
+ const lead=mode==='dps'&&leadEdit(b.key),hsr=b.p.game==='hsr'
  const w=lead&&gameData?.[b.p.game].weapons[lead.weapon]
  if(!w)return {name:b.c.weapon?.[1]||'Unequipped',rank:b.c.rank,weapon:b.c.weapon}
  return {name:w.name,rank:(hsr?'E':'C')+lead.rank,weapon:[hsr?'image/light_cone_portrait/'+lead.weapon+'.png':w.icon.slice(5),w.name,(hsr?'S':'R')+lead.refine,hsr?80:lead.level]}
@@ -72,12 +88,29 @@ function diagnostics(b,s){
   best.map(([k,v])=>'<div class="gain"><span>'+statLabel(k)+'</span><meter min="0" max="'+(best[0][1]||1)+'" value="'+v+'"></meter><b>'+(v>0?'+'+(100*v).toFixed(2)+'%':'No gain')+'</b></div>').join('')+
   '<p>Auto weights use a common reference build so a stat you already capped can still earn gear credit.</p>'
 }
+function standardPanel(b,s){
+ if(!s)return '<div class="loading">Scoring the default team…</div>'
+ if(s.error)return '<p class="error">Default team · '+esc(s.error)+'</p>'
+ const score=s.score==null?'Unranked':fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)
+ return '<button class="bigscore" data-breakdown="'+b.key+'">'+score+'<br>Build benchmark</button>'+
+ '<small>Default team · '+num(s.actual.damage)+' personal DPS</small>'+
+ (s.unranked?'<p class="warn">'+esc(s.unranked)+'</p>':'')
+}
 function simView(b,compact=false){
- const s=result(b),hsr=b.p.game==='hsr'
+ if(!compact&&separateTeam(b)){
+  const base=result(b),preview=teamResult(b)
+  const header=standardPanel(b,base)+'<div class="previewTitle">Selected team</div>'
+  if(!preview)return header+'<small>Simulating rotation…</small>'+simPicker({...base,choice:state.teams?.[b.key]})
+  return header+simulationPanel(b,preview,false,true)
+ }
+ return simulationPanel(b,result(b),compact,false)
+}
+function simulationPanel(b,s,compact,preview){
+ const hsr=b.p.game==='hsr'
  if(!s)return '<div class="loading">'+(hsr?'Running Fribbels':'Searching artifact builds with gcsim')+'…</div>'
  if(s.error)return '<p class="error">'+esc(s.error)+'</p>'+(compact?'':simPicker(s)+'<button class="detailsBtn" data-edit>Team setup</button><button class="detailsBtn" data-reset>Restore preset</button>')
  const score=s.score==null?(s.unranked?.startsWith('Below')?'Below baseline':'Unranked'):fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)
- if(compact)return `<h2 class="gold">${score}</h2><div>${hsr?'Combo DMG · '+short(s.damage):'Personal DPS · '+num(s.actual.damage)}</div>
+ if(compact)return `${hsr?'':'<small>Default team benchmark</small>'}<h2 class="gold">${score}</h2><div>${hsr?'Combo DMG · '+short(s.damage):'Personal DPS · '+num(s.actual.damage)}</div>
  <div>100% reference · ${hsr?short(s.benchmark):num(s.benchmark)+' DPS'}</div>
  <small>0% baseline · ${hsr?short(s.baseline):num(s.baseline)+' DPS'}</small>
  <p>${fmt(s.ratio)}% of reference damage${hsr?'':'<br>Team DPS · '+num(s.actual.teamDamage)}</p>
@@ -88,19 +121,21 @@ function simView(b,compact=false){
  }).join('')
  const stats=hsr?Object.entries(s.stats).map(([k,v])=>line([k+' ↑',k==='ATK'?Math.floor(v):k==='SPD'?fmt(v):fmt(100*v)+'%'])).join(''):[['Team DPS',num(s.actual.teamDamage)],['Reference DPS',num(s.reference.damage)],['Duration',fmt(s.actual.duration)+'s'],['Trials',num(s.actual.n)],['95% range',rangeText(s)]].map(x=>line(x)).join('')
  return `${line(hsr?['Combo DMG',short(s.damage)]:['Personal DPS',num(s.actual.damage)])}
- <button class="bigscore" data-breakdown="${b.key}">${score}<br>DPS Benchmark</button>
+ ${preview?'<button class="detailsBtn" data-teamdetails="'+b.key+'">Team score · '+score+'</button>':'<button class="bigscore" data-breakdown="'+b.key+'">'+score+'<br>'+(hsr?'DPS Benchmark':'Build benchmark')+'</button>'}
+ ${!hsr&&!preview?'<small>Default team · used in Compare</small>':''}
  <small>${fmt(s.ratio)}% of reference damage</small>
  ${s.unranked?'<p class="error">'+esc(s.unranked)+'</p>':''}
  ${hsr?'':gearNotes(b,s)}
- <div class="party ${b.p.game}">${team}</div>${state.edits?.[b.key]?.actions?'<small>Custom rotation · 90s</small>':''}${simPicker(s)}<button class="editTeam" data-edit>${state.edits?.[b.key]?'Edit custom team':'Edit team & gear'}</button>
- ${!hsr&&!state.edits?.[b.key]?.actions&&s.presetCons>+loadout(b).rank.slice(1)?'<p class="error">Rotation written for C'+s.presetCons+'. Check that your character can perform it.</p>':''}<div class="combat">Combat Stats</div>${stats}<button class="detailsBtn" data-breakdown="${b.key}">Simulation details</button>`
+ <div class="party ${b.p.game}">${team}</div>${state.edits?.[b.key]?.actions?'<small>Custom rotation · 90s</small>':''}${simPicker(s)}${preview?'<button data-defaultteam>Use default team</button>':''}<button class="editTeam"  data-edit>${state.edits?.[b.key]?'Edit custom team':'Edit team & gear'}</button>
+ ${!hsr&&!state.edits?.[b.key]?.actions&&s.presetCons>+loadout(b).rank.slice(1)?'<p class="error">Rotation written for C'+s.presetCons+'. Check that your character can perform it.</p>':''}<div class="combat">Combat Stats</div>${stats}<button class="detailsBtn" ${preview?'data-teamdetails':'data-breakdown'}="${b.key}">Simulation details</button>`
 }
-function breakdown(key){
- const b=build(key),s=result(b),hsr=b.p.game==='hsr'
+function breakdown(key,preview=false){
+ const b=build(key),s=preview?teamResult(b):result(b),hsr=b.p.game==='hsr'
  const rows=hsr?[['Baseline · 0%',s.baseline],['Benchmark · 100%',s.benchmark],['Perfection · 200%',s.max],['Your combo',s.damage]]:[['Baseline · 0%',s.baseline],['Benchmark · 100%',s.benchmark],['Est. ceiling · 200%',s.max],['Your DPS',s.actual.damage],['Team DPS',s.actual.teamDamage]]
  const rotation=hsr?s.rotation.map((r,i)=>[(i+1)+' · '+r.actionType,r.damage]):Object.entries(s.actual.sources).sort((a,b)=>b[1]-a[1])
  const table=items=>items.map(([k,v])=>line([k,num(v)])).join('')
- modal(`<h2>${esc(b.c.name)} · ${hsr?'Fribbels':'gcsim'}</h2>
+ modal(`<h2>${esc(b.c.name)} · ${hsr?'Fribbels':preview?'Selected team':'Default team'}</h2>
+ ${hsr?'':'<p>'+s.team.map(k=>esc(gameData.gi.units[k]?.name||pretty(k))).join(' · ')+'<br>Rotation '+esc(preview&&state.edits?.[key]?.actions?'Custom':s.choice)+'</p>'}
  <h3 class="gold">${s.score==null?'Unranked':fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)}</h3><p>${fmt(s.ratio)}% of reference damage · ${esc(loadout(b).name)}</p>${table(rows)}
  ${hsr?`<p>Fribbels compares this build with three anchors on its scale from baseline through benchmark to perfection. It evaluates a fixed combo with max level and traces. Combo damage is not a per-second value.</p>
  ${s.team.map(t=>'<p>'+esc(t.name+' E'+t.characterEidolon+' · '+t.cone+' S'+t.lightConeSuperimposition)+'</p>').join('')}`:
