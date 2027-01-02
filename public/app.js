@@ -139,7 +139,6 @@ function render(){
  if(state.pid)(comparing?state.pinned:[current()]).forEach(k=>{
  const b=build(k)
  if(mode==='dps'||(b.p.game==='gi'&&!prefs[k]))simulate(b)
- if(mode==='dps'&&!comparing&&separateTeam(b))simulate(b,true)
  })
  if($('rotation'))$('rotation').onchange=e=>{
  selectTeam(current(),e.target.value)
@@ -176,7 +175,6 @@ $('screen').onclick=e=>{
  if('edit'in d)return teamEditor(build(current())).catch(e=>$('notice').textContent=e.message)
  if('defaultteam'in d)return selectTeam(current(),'')
  if(d.role)return roleView(build(current()),d.role)
- if(d.teamdetails)return breakdown(d.teamdetails,true)
  if('reset'in d){delete state.leads?.[current()];delete state.edits?.[current()];delete state.teams?.[current()];sims.clear();return render()}
  if('scale'in d)return explain()
  if(d.mode){mode=d.mode;return render()}
@@ -248,7 +246,7 @@ async function exportBoard(){
  const s=result(b)
  if(s?.score==null){text('Unranked',168,180,20,'white','center');text(s?.unranked||s?.error||'Unavailable',168,220,14,'white','center');ctx.restore();return}
  text(fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade),168,176,23,'#ffbc74','center')
- const lines=b.p.game==='hsr'?['Fribbels · '+fmt(s.score)+'% · '+s.grade,'Combo DMG · '+short(s.damage),'Benchmark · '+short(s.benchmark),...s.team.map(t=>t.name+' E'+t.characterEidolon+' S'+t.lightConeSuperimposition),...s.rotation.map(t=>t.actionType+' · '+num(t.damage))]:['Default · '+s.choice,'Personal DPS · '+num(s.actual.damage),'Reference DPS · '+num(s.reference.damage),'Team DPS · '+num(s.actual.teamDamage),'95% range · '+rangeText(s),...s.team.map(pretty)]
+ const lines=b.p.game==='hsr'?['Fribbels · '+fmt(s.score)+'% · '+s.grade,'Combo DMG · '+short(s.damage),'Benchmark · '+short(s.benchmark),...s.team.map(t=>t.name+' E'+t.characterEidolon+' S'+t.lightConeSuperimposition),...s.rotation.map(t=>t.actionType+' · '+num(t.damage))]:['Rotation · '+s.choice,'Personal DPS · '+num(s.actual.damage),'Reference DPS · '+num(s.reference.damage),'Team DPS · '+num(s.actual.teamDamage),'95% range · '+rangeText(s),...s.team.map(pretty)]
  lines.forEach((v,j)=>text(v,168,225+38*j,16,'white','center'))
  }else{
  text(b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total),168,170,28,'#ffbc74','center')
