@@ -1,5 +1,7 @@
 # How close is 140%?
 
+[HP follow-up](HP_CHECK.md) · The v0.13 search reduced the original HP gap from 5.94 to 4.84 points. A separate check with matched stat allocations measured 0.86 points. The original audit below describes v0.12.
+
 In the controlled ATK/CRIT grid, the median score reached 140% at about **6.45 useful rolls per Genshin artifact** and **6.53 per Star Rail relic**. These crossings are linear estimates between two measured budgets. A score of 140% still means 40% of the damage gap between the reference and the estimated ceiling in the selected setup.
 
 | Best tested split per character, then median | Six useful rolls | Seven useful rolls |

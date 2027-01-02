@@ -26,7 +26,7 @@ In hosted mode:
 
 - Profiles, comparisons and edits are saved in your browser. The service keeps a temporary roster in memory.
 - GOOD or Fribbels imports are limited to 16 MiB online and 32 MiB locally. Online imports use a random session key with a maximum lifetime of 12 hours. Cloud Run may discard an idle instance earlier. The open tab can restore a lost session by resending the import for up to 12 hours. After a reload you may need to select the file again.
-- Each gcsim run gets its own temporary folder, and caches are keyed by the full request and hand out copies.
+- Each gcsim run gets its own temporary folder. Changing artifacts can reuse the same reference search when the lead, weapon, talents, constellation, preset, teammates and rotation are unchanged. Player damage and gear advice are recalculated. Search trials skip unused reports and keep the original seeds and trial counts.
 - Per-IP rate limits, one engine run per game at a time on Cloud Run (a few more may wait), short-lived caches for Enka, Mihomo and sim results, gzip, security headers and generic error messages.
 
 Successful simulations can be cached in Cloud Storage for reuse across instances. Objects contain simulation output, including equipment and action configurations, without a UID, player name or session key. Cache keys include the simulation inputs, engine binaries and scoring code. A failed write leaves the simulation available. The server completes writes during the request.
@@ -49,7 +49,7 @@ Star Rail runs the pinned Fribbels engine. Genshin runs [gcsim](https://github.c
 
 **Piece grades.** Each artifact or relic is graded with the Fribbels relic scorer: substats in maximum rolls, times the character's stat weights, against an ideal piece for that slot. Every 5% is one grade. Star Rail uses Fribbels' weights and gives the same grades as Fribbels. Genshin weights are measured on the 100% reference build.
 
-**Inspect your grades.** Click a piece’s Score to see the roll and weight calculation. Relic SPD weight changes Star Rail piece grades independently from combat. See [Calibration](CALIBRATION.md) and the [high-end audit](MIXED_GEAR.md) for limits on comparing games.
+**Inspect your grades.** Click a piece’s Score to see the roll and weight calculation. Relic SPD weight changes Star Rail piece grades independently from combat. See [Calibration](CALIBRATION.md) and the [high-end audit](MIXED_GEAR.md) and [HP follow-up](HP_CHECK.md) for limits on comparing games.
 
 ![Comparing Star Rail and Genshin builds](docs/comparison.png)
 

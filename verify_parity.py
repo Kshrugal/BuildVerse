@@ -114,11 +114,40 @@ def verify(cases):
     return cases
 
 
+def verify_hp(cases):
+    data=json.loads(SNAPSHOT.with_name('hp-check.json').read_text())
+    before,after=data['before'],data['after']
+    games=[('yelan','hutao','furina'),('Blade','Castorice','Mydei')]
+    def replay(name,score):
+        if name in games[1] or score<=100:return score
+        prev=cases[name]
+        return 100+(score-100)*(prev['new']-prev['ref'])/(data['anchors'][name]['ceiling']-prev['ref'])
+    for n,ref in data['anchors'].items():
+        prev=cases[n]
+        if not (math.isclose(prev['ref'],ref['reference']) and math.isclose(prev['base'],ref['zero'])
+                and ref['ceiling']>=prev['new'] and ref['mains']==prev['mains']):
+            raise ValueError('HP reference changed or ceiling fell for '+n)
+        if len(ref['layout'])!=5:raise ValueError('Missing artifact')
+        for p,m in zip(ref['layout'],ref['mains']):
+            if m in p or len(p)!=4 or sum(p.values())!=9 or min(p.values())<1:
+                raise ValueError('Invalid artifact layout')
+    for n in sum(games,()):
+        if len(before[n])!=6 or len(after[n])!=6:raise ValueError('Missing HP condition')
+        for a,b in zip(before[n],after[n]):
+            if not math.isclose(replay(n,a),b,abs_tol=.0001):
+                raise ValueError('HP replay disagrees for '+n)
+    for label,scores in [('before',before),('after',after)]:
+        paired=[median(median(column) for column in zip(*(scores[n] for n in group))) for group in games]
+        mixed=[median(median(replay(n,y) if label=='after' else y for x,y in valid(cases[n])
+                             if 5.8<=x<6.2) for n in group) for group in games]
+        print(label,'HP mixed gap',round(mixed[0]-mixed[1],2),'matched gap',round(paired[0]-paired[1],2))
+
 if __name__=='__main__':
     if sys.argv[1:]==['--record']:
         cases=verify(compact(map(json.loads,sys.stdin)))
         SNAPSHOT.write_text(json.dumps(cases,sort_keys=True,allow_nan=False)+'\n')
     else:
         cases=verify(json.loads(SNAPSHOT.read_text()))
+        verify_hp(cases)
         with SNAPSHOT.with_name('energy-check.jsonl').open() as source:
             energy(cases,list(map(json.loads,source)))

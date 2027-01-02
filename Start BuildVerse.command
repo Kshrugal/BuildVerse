@@ -11,4 +11,7 @@ if [[ ! -x engines/seeded || ! -x engines/bin/node || ! -f engines/fribbels/.lea
 elif ! cmp -s run.ts engines/fribbels/src/buildverse.ts || [[ run.ts -nt engines/fribbels/.leaderboard-build/runLeaderboard.js ]]; then
   bash build-engine.sh
 fi
+if [[ seeded.go -nt engines/seeded ]]; then
+  bash build-seeded.sh
+fi
 exec python3 server.py --open
