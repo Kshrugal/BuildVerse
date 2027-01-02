@@ -47,7 +47,9 @@ function simPicker(s){
   seen[base]=(seen[base]||0)+1
   return seen[base]>1?base+' ('+seen[base]+')':base
  })
- return `<label class="picker"><span>Rotation</span><select aria-label="Team and rotation" id="rotation">${s.options.map((o,i)=>`<option value="${o.id}" ${s.choice===o.id?'selected':''}>${esc(names[i])}</option>`).join('')}</select></label>`
+ // Edited teams without a preset keep their own rotation; presets stay available to switch back.
+ const own=s.customRotation&&`<option value="${esc(s.choice)}" selected>${s.customRotation==='standard'?'Custom team · standard loop':'Custom rotation'}</option>`
+ return `<label class="picker"><span>Rotation</span><select aria-label="Team and rotation" id="rotation">${own||''}${s.options.map((o,i)=>`<option value="${o.id}" ${!own&&s.choice===o.id?'selected':''}>${esc(names[i])}</option>`).join('')}</select></label>`
 }
 const statNames={atk:'Flat ATK',hp:'Flat HP',def:'Flat DEF','atk%':'ATK%','hp%':'HP%','def%':'DEF%',em:'Elemental Mastery',cr:'CRIT Rate',cd:'CRIT DMG',er:'Energy Recharge',heal:'Healing Bonus','phys%':'Physical DMG'}
 const statLabel=k=>statNames[k]||pretty(k.replace('%',' DMG'))
