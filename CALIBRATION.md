@@ -2,6 +2,8 @@
 
 The games share a benchmark scale. At 140%, the lead has covered 40% of the damage interval from the reference to the estimated ceiling. This definition does not imply equal resources, time or rarity.
 
+[Expanded validation](MIXED_GEAR.md) — The updated controlled grid reached 140% at an estimated 6.45 useful rolls per artifact and 6.53 per relic. This small ATK/CRIT comparison uses the best of five tested splits. Mixed gear and other roles can differ substantially.
+
 ## DPS benchmark
 
 A build's damage is placed on a scale between three reference builds of the same character, with the same level, talents, eidolons or constellations, weapon, team and rotation. Only the gear changes.
@@ -10,7 +12,7 @@ A build's damage is placed on a scale between three reference builds of the same
 |---|---|
 | 0% | Main stats only, no substats |
 | 100% | A well-invested build: 8 rolls per piece at 80% roll quality |
-| 200% | Theoretical perfection: every roll maximum, in a legal layout |
+| 200% | Estimated ceiling using maximum rolls in a legal layout |
 
 Between the anchors the score is linear in damage, as in Fribbels' [`calculateScorePercent`](https://github.com/fribbels/hsr-optimizer/blob/56c2d970d4a260047a5aa11bc257174734efb879/src/lib/scoring/scoringConfig.ts). Both games use the Fribbels grade table.
 
@@ -27,11 +29,13 @@ Between the anchors the score is linear in damage, as in Fribbels' [`calculateSc
 | Diminishing returns past 12 rolls, less 2 per matching main stat, exponent 0.25 | Past 10 rolls, less 2 per matching main stat, exponent 0.25 |
 | 200%: 54 maximum rolls, legal layout | 45 maximum rolls, legal layout |
 
-The remaining 20 rolls of the 100% build go wherever they add the most damage. BuildVerse starts from a weighted estimate and then moves one roll at a time between stats while gcsim says the damage improves. Main stats for the references are searched the same way. Every run uses the same random seeds, so small differences between builds are not noise.
+The remaining 20 rolls of the 100% build go wherever they add the most damage. BuildVerse starts from a weighted estimate and then moves one roll at a time between stats while gcsim says the damage improves. Main stats for the references are searched the same way. Candidate screens use repeatable seeds. Final trials use separate batches, and simulation noise can still affect close comparisons.
 
 ### Why 80% roll quality in both games
 
-The 100% reference retains Fribbels’ 80% roll quality. Changing it to 75.6% would lower the Genshin reference. No multiplier is fitted to any player. The 200% search now explores up to three rounds of legal single-upgrade transfers and checks finalists with fresh seeds.
+The 100% reference retains Fribbels’ 80% roll quality. Changing it to 75.6% would lower the Genshin reference. No multiplier is fitted to any player. The 200% search explores up to three rounds of single-upgrade transfers and checks finalists with fresh seeds. It then tests alternative starting lines, redistributes upgrades, and compares the best challenger with the original winner on the same 1,000 final draws. The stronger ceiling wins. This is a local search, so a better legal layout may exist.
+
+When the main-stat-only reference fails the rotation check, BuildVerse also tries Energy Recharge sands for that anchor. All five main stats normally stay fixed across references. This one exception is disclosed on the card. It cannot change either high-end reference or give the player extra recharge. Resource waits over 5% of the rotation or overlapping targets in a final simulation still prevent a grade.
 
 ## Artifact and relic grades
 
@@ -42,7 +46,9 @@ Each piece is graded with the [Fribbels relic scorer](https://github.com/fribbel
 3. The total is a percentage of an ideal piece with the same main stat: six maximum rolls in the best stat and one in each of the next three.
 4. Every 5% is one grade, from F to WTF+. A piece gets ? when its main stat has no value for the character or it is below five stars.
 
-Star Rail uses Fribbels' character weights. Genshin has no equivalent table, so weights are measured on the 100% reference build: the damage gain from four maximum rolls of each stat, relative to the best stat, in quarter steps. That build is already balanced, so the weights describe the character rather than what your gear lacks. CRIT Rate and CRIT DMG share one weight, as in Fribbels.
+Star Rail uses Fribbels' character weights. Genshin has no equivalent table, so weights are measured on the 100% reference build: the damage gain from four maximum rolls of each stat, relative to the best stat, in quarter steps. That build is already balanced, so the weights describe the character rather than what your gear lacks. CRIT Rate and CRIT DMG share one weight, as in Fribbels. We also probe the loss from removing two allocated Energy Recharge rolls, scaled to the effective size of the probe. This can detect a rotation that already has enough energy but would miss bursts with less. The additional weight is capped at the strongest other forward gain. This affects individual grades only.
+
+When an imported artifact includes roll IDs, the piece grader and simulator both check the reconstructed value against the displayed stat. Missing, inconsistent or unknown IDs fall back to the displayed value.
 
 ## Historical cross-game parity audit
 
