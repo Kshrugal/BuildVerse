@@ -38,3 +38,7 @@ body form select{min-width:164px}body form button,body form input{min-height:38p
 .gain{display:grid;align-items:center;grid-template-columns: minmax(105px,1.5fr) 2fr 72px;gap:6px;font-size:14px;padding:4px 0}
 .gain b{text-align:right;font-variant-numeric:tabular-nums}
 .gain meter{width:100%;accent-color:#72ddcf}
+.farmgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:14px;align-items:start}
+.farmgrid select{max-width:100%}.farmcard{min-width:0;padding:15px;border:var(--edge);border-radius:16px;background:#101d3455}
+.farmcard h3,.farmcard h2{margin:4px 0}.farmcard table{margin:12px 0}.farmcard small,#peerCount{color:#c2d6f3}
+#peerFile{max-width:100%}.farmcard td{font-variant-numeric:tabular-nums}

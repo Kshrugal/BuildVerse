@@ -17,6 +17,12 @@ Keep Terminal open while playing with builds. Press Control+C there to stop the 
 
 ![Comparing Star Rail relics and Genshin artifacts](docs/comparison.png)
 
+## Compare farming difficulty
+
+Open **Rarity** and choose one or two complete public builds. **Estimate farming** models the random drops needed to match each slot. Try the 95% comparison to see how much one exceptional piece affects the estimate.
+
+For player comparisons, choose **Export this score** and share the JSON file with a friend. Load their file under **Player scores**, then rerun the estimate. The [calibration guide](CALIBRATION.md) explains which scores qualify and why the app waits for enough peers.
+
 ## Find your next upgrade
 
 Open **Simulation details** on a Genshin build to check field time and energy delays, preview leveling unfinished artifacts and compare the estimated DPS gain from different stats. The [guide](GUIDE.md) explains the five-star reference and sampling ranges.

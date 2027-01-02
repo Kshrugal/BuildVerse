@@ -177,7 +177,7 @@ $('screen').onclick=e=>{
  post('/forget/'+profiles[id].game+'/'+profiles[id].uid,{}).catch(e=>$('notice').textContent=e.message)
  for(const map of [state.edits,state.teams])for(const key of Object.keys(map||{}))if(key.startsWith(id+':'))delete map[key]
  sims.clear()
- delete profiles[id];delete selection[id]
+ delete profiles[id];delete selection[id];delete state.studyIds?.[id]
  for(const k in prefs)if(k.startsWith(id+':'))delete prefs[k]
  state.pinned=state.pinned.filter(k=>!k.startsWith(id+':'))
  state.pid=Object.keys(profiles)[0]

@@ -20,7 +20,7 @@ The leveling preview adds the remaining main-stat values from gcsim's artifact t
 
 The benchmark measures progress between three damage values for one character. For example, with a 10,000 DPS baseline and a 20,000 DPS reference, 15,000 DPS earns 50 benchmark points and deals 75% of reference damage. A low personal DPS can score highly in a rotation that gives that character little field time.
 
-The board withholds grades outside the reference range. Custom Genshin scripts, incomplete artifact sets, insufficient constellations, non-cooldown simulation warnings and sampling margins above 10 points also prevent ranking. The margin cutoff is a display rule. Cooldown warnings are flagged separately. Rarity excludes all warnings.
+The board withholds grades outside the reference range. Custom Genshin scripts, incomplete artifact sets, insufficient constellations, non-cooldown simulation warnings and sampling margins above 10 points also prevent ranking. The margin cutoff is a display rule. Cooldown warnings are flagged separately. Cooldown flags remain visible on eligible default scores. Unranked builds cannot contribute to the score pool.
 
 **Auto** uses the pinned Fribbels stat weights for Star Rail. Genshin probes the reference build with six maximum rolls of each percentage stat or Elemental Mastery. Positive personal DPS gains are divided by the largest gain and rounded to quarters. This estimates offensive value for the selected rotation and can miss energy breakpoints, healing, shields or team utility. Manual choices stay active until you select Auto. Substat weights only affect gear scores.
 
@@ -40,6 +40,4 @@ The installed runtime is inside the ignored engines directory. For a new checkou
 
 The upstream Fribbels MIT license is in engines/fribbels/LICENSE.md. The local Go adapter in seeded.go uses the upstream gcsim library under its [AGPL license](https://github.com/genshinsim/gcsim/blob/f5fcd806d62a716db6ea22f5fe4c5b8bdfa7e451/LICENSE). The installed engine source trees and dependencies are local and are not bundled for redistribution.
 
-Rarity compares unedited, fully equipped public builds in this browser. Each peer UID contributes once per character. Character and weapon levels, weapon, refinement, talents and unlocks must match. Simulations use the same default setup within each group. The estimate uses the fraction below the target plus half the tied fraction, then interpolates the corresponding quantile in the other group. Results require 100 scored peers and at least five observations on each side. These are minimum display rules, not a guarantee of accuracy. Local showcases are self-selected. Equal rarity in this sample does not imply equal farming time or global rarity.
-
-Run all local checks after setup with `bash check.sh`.
+See [Farming and player rarity](CALIBRATION.md) for data sources, score sharing, duplicate handling and limitations.
