@@ -1,3 +1,4 @@
+import farming
 import json, re, time, subprocess, threading, webbrowser, sys
 from pathlib import Path
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -164,10 +165,21 @@ class Handler(BaseHTTPRequestHandler):
             size=int(self.headers['Content-Length'])
             if not 0<size<=32*1024*1024:return self.send_error(413)
             data=json.loads(self.rfile.read(size))
-            m=re.fullmatch(r'/(simulate|import|forget)/(hsr|gi)/([0-9]{9,10})',self.path)
+            m=re.fullmatch(r'/(simulate|import|forget|farm)/(hsr|gi)/([0-9]{9,10})',self.path)
             if not m:return self.send_error(404)
             action,game,uid=m.groups()
-            if action=='simulate':
+            if action=='farm':
+                data0=simulation(game,uid,data['cid'],'')
+                if 'error' in data0:raise ValueError(data0['error'])
+                c=data0['character']
+                s=data0['sim']
+                weights=s.get('autoWeights') if game=='gi' else json.loads((root/'hsr-weights.json').read_text()).get(c['member']['unit'])
+                if not weights or not any(weights.values()):raise ValueError(s.get('error') or 'Auto weights unavailable for this build.')
+                normalized=dict(c,gear={str(k):v for k,v in c['gear'].items()})
+                out=dict(farm=farming.report(game,normalized,weights),character=c,
+                         score=s.get('score'),choice=s.get('choice'),reason=s.get('unranked') or s.get('error'),
+                         warnings=s.get('warnings',[]))
+            elif action=='simulate':
                 choice=data.get('choice','')
                 if not re.fullmatch('[a-zA-Z0-9_-]{0,100}',choice):raise ValueError('Invalid preset.')
                 out=simulation(game,uid,data['cid'],choice,data.get('edit'))
