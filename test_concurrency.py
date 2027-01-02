@@ -67,6 +67,13 @@ class ConcurrencyTests(unittest.TestCase):
         server.sims.get('k')['members'].append(3)
         self.assertEqual(server.sims.get('k'),dict(members=[1,2]))
     def test_gcsim_runs_do_not_share_files(self):
+        # Other audits or the desktop app can have active gcsim jobs.
+        # Only check for leaks in the directory belonging to this test.
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        setting=patch.object(tempfile,'tempdir',tmp.name)
+        setting.start()
+        self.addCleanup(setting.stop)
         jobs=[]
         for group in list(combat.templates.values())[:6]:
             i,_,team,text=group[0]

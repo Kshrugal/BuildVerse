@@ -68,9 +68,9 @@ def genshin(data):
                 code=s.get('appendPropId',s.get('mainPropId'))[11:]
                 k=codes.get(code)
                 v=s['statValue']
-                return [props.get(k,code),str(v)+('' if k in (2,5,8,24) else '%'),counts[k],v,
-                        sum(combat.rolls.get(str(i),(6+i%10)/10) for i in r.get('appendPropIdList',[]) if i//10%100==k)
-                        if f['rankLevel']==5 and counts[k] else None]
+                line=[props.get(k,code),str(v)+('' if k in (2,5,8,24) else '%'),counts[k],v]
+                units=combat.verified_units(line,r.get('appendPropIdList',[])) if f['rankLevel']==5 and counts[k] else None
+                return [*line,units]
             slot='BRACER NECKLACE SHOES RING DRESS'.split().index(f['equipType'][6:])
             gear[slot]=[f['icon'],r['level']-1,items['sets'].get(str(f.get('setId'))) or names.get(str(f.get('setNameTextMapHash')),'Artifact'),aff(f['reliquaryMainstat']),list(map(aff,f.get('reliquarySubstats',[]))),f['rankLevel']]
         out.append(dict(name=name,id=cid,icon=icon,art=icon.replace('UI_AvatarIcon','UI_Gacha_AvatarImg'),element=props[el].split()[0],stars=4 if info.get('QualityType')=='QUALITY_PURPLE' else 5,lv=c['propMap']['4001']['ival'],rank='C'+str(len(c.get('talentIdList',[]))),stats=stats,gear=gear,weapon=weapon))

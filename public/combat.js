@@ -90,7 +90,7 @@ function diagnostics(b,s){
   '<table class="timing"><thead><tr><th>Character</th><th>DPS</th><th>Field</th><th>Skills</th><th>Bursts</th></tr></thead><tbody>'+timing+'</tbody></table></details>'+
   '<details><summary>Party output vs the 100% build</summary>'+partyImpact(s)+'</details><details><summary>Which stats help this build?</summary><p>Estimated personal DPS gain from adding three maximum rolls of one stat to your current gear. Each test uses the same 96 seeds. Small differences can be noise. Healing and shields are excluded.</p>'+
   best.map(([k,v])=>'<div class="gain"><span>'+statLabel(k)+'</span><meter min="0" max="'+(best[0][1]||1)+'" value="'+v+'"></meter><b>'+(v>0?'+'+(100*v).toFixed(2)+'%':'No gain')+'</b></div>').join('')+
-  '<p>These gains use your current gear, so stats you have capped show little gain. Piece grades use weights measured on the 100% build instead.</p></details>'
+  '<p>These gains use your current gear, so stats you have capped show little gain. Piece grades use the 100% build and check whether losing Energy Recharge hurts the rotation.</p></details>'
 }
 function simView(b,compact=false){return simulationPanel(b,result(b),compact)}
 function scoreLabel(s){

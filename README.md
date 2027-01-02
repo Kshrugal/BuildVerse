@@ -49,7 +49,7 @@ Star Rail runs the pinned Fribbels engine. Genshin runs [gcsim](https://github.c
 
 **Piece grades.** Each artifact or relic is graded with the Fribbels relic scorer: substats in maximum rolls, times the character's stat weights, against an ideal piece for that slot. Every 5% is one grade. Star Rail uses Fribbels' weights and gives the same grades as Fribbels. Genshin weights are measured on the 100% reference build.
 
-**Inspect your grades.** Click a piece’s Score to see the roll and weight calculation. Relic SPD weight changes Star Rail piece grades independently from combat. See [Calibration](CALIBRATION.md) for limits on comparing games, especially at high scores.
+**Inspect your grades.** Click a piece’s Score to see the roll and weight calculation. Relic SPD weight changes Star Rail piece grades independently from combat. See [Calibration](CALIBRATION.md) and the [high-end audit](MIXED_GEAR.md) for limits on comparing games.
 
 ![Comparing Star Rail and Genshin builds](docs/comparison.png)
 

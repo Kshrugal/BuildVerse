@@ -6,15 +6,20 @@ root=Path(__file__).resolve().parent
 eng=root/'engines'
 rolls=json.loads((root/'affixes.json').read_text())
 limits={'HP':298.75,'HP%':5.83,'ATK':19.45,'ATK%':5.83,'DEF':23.15,'DEF%':7.29,'CRIT Rate':3.89,'CRIT DMG':7.77,'Energy Recharge':6.48,'Elemental Mastery':23.31}
-def exact_rolls(sub,ids):
+def verified_units(sub,ids):
     # Enka publishes individual roll IDs, including upgrades. Use the rounded
     # display value as a check before replacing it with higher precision.
     stat,_,n,v,*_=sub
     code={'HP':2,'HP%':3,'ATK':5,'ATK%':6,'DEF':8,'DEF%':9,'CRIT Rate':20,'CRIT DMG':22,'Energy Recharge':23,'Elemental Mastery':24}.get(stat)
     seq=[str(i) for i in ids if i//10%100==code]
-    if not seq or len(seq)!=n or not all(k in rolls for k in seq):return v
-    exact=sum(rolls[k] for k in seq)*limits[stat]
-    return exact if abs(exact-v)<=(0.501 if stat in ['HP','ATK','DEF','Elemental Mastery'] else 0.051) else v
+    if not seq or len(seq)!=n or not all(k in rolls for k in seq):return None
+    units=sum(rolls[k] for k in seq)
+    tolerance=.501 if stat in ('HP','ATK','DEF','Elemental Mastery') else .051
+    return units if abs(units*limits[stat]-v)<=tolerance else None
+
+def exact_rolls(sub,ids):
+    units=verified_units(sub,ids)
+    return sub[3] if units is None else units*limits[sub[0]]
 
 gc=eng/'gcsource'
 art_main=json.loads((gc/'ui/packages/ui/src/data/artifact_main_gen.json').read_text())
@@ -169,15 +174,7 @@ def teammate_source(row,names):
     text=min(templates[unit],key=fit)[3]
     return '\n'.join(re.findall(r'(?im)^\s*'+unit+r'\s+(?:char|add)\s*[^;]*;',text))+'\n'
 
-def rotation_issue(runs):
-    for run in runs:
-        duration=run['duration']
-        if duration<=0:return 'No simulation time.'
-        if sum(t['waits'].get(k,0) for t in run['timing'] for k in ('insufficient_energy','insufficient_stamina'))>.05*duration:
-            return 'Energy or stamina waits exceed 5% of the run. Check the rotation.'
-        if (run.get('warnings') or {}).get('target_overlap'):
-            return 'Overlapping targets prevent a reliable damage comparison.'
-    return None
+rotation_issue=benchmark.rotation_issue
 
 def rotation_config(name,data):
     lines=re.findall(r'(?im)^\s*'+name+r'\s+add\s+(?:set|stats)\s*[^;]*;',data)
@@ -262,6 +259,8 @@ def gi(c,raw,choice,edit=None):
                 except (Unsupported,subprocess.TimeoutExpired):
                     pass
             notes=[]
+            if bench.get('zeroMains',bench['mains'])!=bench['mains']:
+                notes.append('Only the 0% baseline uses Energy Recharge sands to keep the rotation running.')
             reason=rotation_issue([a,bench['zero'],bench['reference'],bench['ceiling']])
             if edit.get('actions'):
                 notes.append('Estimated rotation · references keep the equipped set.' if auto else 'Custom script · references keep the equipped set.')

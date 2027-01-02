@@ -109,3 +109,18 @@ async function coldStart(){
  assert.equal(uploads,1)
 }
 coldStart().catch(e=>{console.error(e);process.exitCode=1})
+
+// Equivalent maximum-roll layouts have the same grade across games.
+const scoreLib=require('./public/score.js')
+for (const primary of ['HP%','ATK%','DEF%']) {
+ const w={'CRIT Rate':1,'CRIT DMG':1,[primary]:.75}
+ for (let count=1;count<=6;count++) {
+  const scores=['gi','hsr'].map(game=>{
+   const m=scoreLib.maxima[game]
+   const p=piece('ATK',{'CRIT Rate':count*m['CRIT Rate'],'CRIT DMG':m['CRIT DMG'],[primary]:.9*m[primary],HP:m.HP})
+   return potential(game,p,w,1)
+  })
+  assert.ok(Math.abs(scores[0]-scores[1])<1e-8)
+  assert.equal(scoreLib.grade(scores[0]),scoreLib.grade(scores[1]))
+ }
+}

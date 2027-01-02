@@ -23,6 +23,8 @@ The benchmark always uses the team in the card. Automatic Genshin selection chec
 
 The 0%, 100% and 200% references always run with your team, so a stronger team raises your damage and the references together. **Details** shows the teammate impact: how much your lead's damage changes with the preset's teammates.
 
+If the Genshin baseline stalls without substats, the app can try Energy Recharge sands on the 0% build alone. The card tells you when this happens. Your actual gear, the 100% reference and the ceiling stay unchanged.
+
 A preview can show an approximate percentage without a letter grade or comparison placement. A preset that assumes higher constellations, overlapping targets, or energy and stamina waits above 5% of any run also loses its grade. The 5% threshold is a BuildVerse safeguard. Choose **Details** to inspect the run or **Retry** after a temporary error.
 
 ## Details
