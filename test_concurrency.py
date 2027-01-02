@@ -70,7 +70,10 @@ class ConcurrencyTests(unittest.TestCase):
         jobs=[]
         for group in list(combat.templates.values())[:6]:
             i,_,team,text=group[0]
-            jobs.append((text,team[i]))
+            # This checks file isolation and seed agreement across six processes.
+            # Keep the burst bounded on small builders. Full scoring tests use 1,000.
+            self.assertIn('iteration=1000',text)
+            jobs.append((text.replace('iteration=1000','iteration=48'),team[i]))
         serial=[combat.run_gc(t,n)['damage'] for t,n in jobs]
         with ThreadPoolExecutor(len(jobs)) as pool:
             parallel=list(pool.map(lambda j:combat.run_gc(*j)['damage'],jobs*2))

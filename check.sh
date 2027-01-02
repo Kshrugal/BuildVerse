@@ -5,4 +5,4 @@ python3 -c 'import ast,pathlib; [ast.parse(f.read_text(),filename=str(f)) for f 
 for script in public/*.js; do engines/bin/node --check "$script"; done
 engines/bin/node test.js
 for script in *.sh; do bash -n "$script"; done
-python3 -m unittest test_rank test_combat test_concurrency test_simcache
+python3 -m unittest -v test_rank test_combat test_concurrency test_simcache
