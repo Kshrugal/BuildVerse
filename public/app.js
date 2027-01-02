@@ -84,7 +84,7 @@ function showcase(b){
  <div class="setlist">${sets(c)}</div>
  <small>${Object.keys(c.gear).length} / ${slots[p.game].length} equipped</small>`}</div>
   <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece details"><h3>Artifact rolls</h3>'+rollLines(c)+'</div>':''}</div>
- <aside class="controls"><div><button class="blue" data-pin="${key}">${state.pinned.includes(key)?'✓ Added':'+ Compare'}</button><button data-board>Compare (${state.pinned.length})</button></div>
+ <aside class="controls"><div><button class="blue" data-pin="${key}">${state.pinned.includes(key)?'✓ Added':'+ Compare'}</button>${boardButton(b)}<button data-board>Compare (${state.pinned.length})</button></div>
  <div><h3>Stats <button class="hint" data-info>?</button></h3><label>Substat preset</label><select id="preset">${['Auto',...Object.keys(presets),'Custom'].map(x=>'<option '+(label===x?'selected':'')+'>'+x+'</option>').join('')}</select>
  <label>Stat weights</label>${weightList(b)}<button data-weights>⚙ Weights</button></div>
  <div><h3>Profile</h3><small>${games[p.game]}<br>${new Date(p.fetched*1000).toLocaleString()}</small><button data-refresh>Refresh</button><button data-remove>Remove</button></div>
@@ -107,7 +107,7 @@ function board(){
  <h2>${esc(b.c.name)}</h2>${esc(b.p.name)} · ${b.p.uid}<p>${games[b.p.game]} · Lv${b.c.lv} · ${loadout(b).rank} · ${loadout(b).weapon?.[2]||'—'}<br>${esc(loadout(b).name)}</p>
  ${mode==='dps'?simView(b,true):`<h2 class="gold">${b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total)}</h2>
  ${slots[b.p.game].map((slot,j)=>line([slot,b.c.gear[j]?scoreText(b.scores[j]):'Empty'])).join('')}
- <h3>${b.label}</h3>${weightList(b)}`}<button data-open="${b.key}">View build</button></article>`).join('')}
+ <h3>${b.label}</h3>${weightList(b)}`}${boardButton(b)}<button data-open="${b.key}">View build</button></article>`).join('')}
  <article class="empty"><button data-new>+ Import another UID</button><button data-home>Choose character</button></article></div></section>`
 }
 function render(){
@@ -117,6 +117,7 @@ function render(){
  $('compare').textContent='Compare'+(state.pinned.length?' · '+state.pinned.length:'')
  const lastScroll=document.querySelector('.roster')?.scrollLeft||0
  $('screen').innerHTML=comparing?board():state.pid?showcase(build(current())):'<p>Enter a UID above to load a public character showcase.</p>'
+ updateRankPreviews()
  const strip=document.querySelector('.roster')
  if(strip){strip.scrollLeft=lastScroll;const a=strip.querySelector('.selected');if(a&&(a.offsetLeft+a.offsetWidth>strip.clientWidth+lastScroll||a.offsetLeft<lastScroll))strip.scrollLeft=a.offsetLeft-strip.clientWidth/2}
  if(state.pid)(comparing?state.pinned:[current()]).forEach(k=>{
@@ -154,6 +155,7 @@ $('compare').onclick=()=>{comparing=true;render()}
 $('screen').onclick=e=>{
  const d=e.target.closest('button')?.dataset
  if(!d)return
+ if(d.live)return openBoards(build(d.live))
  if('edit'in d)return teamEditor(build(current())).catch(e=>$('notice').textContent=e.message)
  if('reset'in d){delete state.edits?.[current()];delete state.teams?.[current()];sims.clear();return render()}
  if('scale'in d)return explain()
@@ -177,7 +179,7 @@ $('screen').onclick=e=>{
  post('/forget/'+profiles[id].game+'/'+profiles[id].uid,{}).catch(e=>$('notice').textContent=e.message)
  for(const map of [state.edits,state.teams])for(const key of Object.keys(map||{}))if(key.startsWith(id+':'))delete map[key]
  sims.clear()
- delete profiles[id];delete selection[id];delete state.studyIds?.[id]
+ delete profiles[id];delete selection[id];delete state.studyIds?.[id];delete state.autoBoards?.[id];clearRanks(id)
  for(const k in prefs)if(k.startsWith(id+':'))delete prefs[k]
  state.pinned=state.pinned.filter(k=>!k.startsWith(id+':'))
  state.pid=Object.keys(profiles)[0]

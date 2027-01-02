@@ -42,3 +42,6 @@ body form select{min-width:164px}body form button,body form input{min-height:38p
 .farmgrid select{max-width:100%}.farmcard{min-width:0;padding:15px;border:var(--edge);border-radius:16px;background:#101d3455}
 .farmcard h3,.farmcard h2{margin:4px 0}.farmcard table{margin:12px 0}.farmcard small,#peerCount{color:#c2d6f3}
 #peerFile{max-width:100%}.farmcard td{font-variant-numeric:tabular-nums}
+.sourceCard{overflow-wrap:anywhere}.sourceRow{padding:12px 0;border-top:1px solid #ffffff29;margin-top:10px}.sourceRow p{margin:5px 0}
+.sourceCard input{max-width:100%}.sourceCard a{color:#a9deff}#boardConsent{color:#c0d7f9}#liveBoards:empty{display:none}
+.rankPreview{display:block;margin:4px auto;color:#a8dfeb;font-variant-numeric:tabular-nums}

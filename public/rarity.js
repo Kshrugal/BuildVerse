@@ -80,19 +80,23 @@ function openRarity(){
  const gamesList=['hsr','gi']
  const rosters=gamesList.map(game=>Object.entries(profiles).filter(([,p])=>p.game===game)
   .flatMap(([id,p])=>p.chars.filter(c=>c.origin==='UID'&&c.member?.weapon&&Object.keys(c.gear).length===slots[game].length)
-  .map(c=>({c,p,key:id+':'+c.id}))))
+  .map(c=>({c,p,pid:id,key:id+':'+c.id}))))
  dialog.classList.add('wide')
  modal('<h2>Farming & player rarity</h2><p>Default teams and automatic weights. Choose one or both public builds. Edits are ignored.</p><div class="farmgrid">'+
  rosters.map((list,i)=>'<label>'+games[gamesList[i]]+'<select id="peer'+i+'"><option value="">Skip this game</option>'+
  list.map(({c,p},j)=>'<option value="'+j+'" '+(j===Math.max(0,list.findIndex(b=>state.pinned.includes(b.key)))?'selected':'')+'>'+esc(c.name+' '+c.rank+' · '+p.name)+'</option>').join('')+'</select></label>').join('')+
- '</div><button class="blue" id="measure">Estimate farming</button> <span id="peerCount"></span><p id="farmStatus" role="status"></p><div id="farmResults" class="farmgrid"></div>'+
+ '</div><button id="fetchBoards">Check leaderboards</button><small id="boardConsent"></small><div id="liveBoards"></div><button class="blue" id="measure">Estimate farming</button> <span id="peerCount"></span><p id="farmStatus" role="status"></p><div id="farmResults" class="farmgrid"></div>'+
  '<p>“Match per slot” is conditional on already getting that slot. Each match needs the same main stat and at least the current weighted substat value after full leveling. Any set counts. Missing odds mean unsupported gear. These model estimates exclude crafting, rerolls and leveling cost. They are not days played or player percentiles.</p>'+
  '<details><summary>Data and assumptions</summary><p>Based on <a href="https://www.reddit.com/r/Genshin_Impact/comments/ks3lz8" target="_blank">Acheron-X and volunteers</a> (1,747 five-star artifacts) and <a href="https://mrpokke.wordpress.com/2023/08/25/relic-probabilities/" target="_blank">MrPokke’s community study</a> (8,486 substat lines). Historical observations, fitted weights and equal upgrade odds. Rare tails are especially sensitive. Cavern and planar pools are farmed separately. <a target="_blank" href="https://github.com/Kshrugal/BuildVerse/blob/main/CALIBRATION.md">Method</a></p></details>'+
- '<h3>Player scores</h3><p>Import score files from trusted friends. One default score per contributor and character. Only ranked builds with matching level, character, talents, weapon, unlocks and rotation count. At least 100 peers and five in each tail are needed. These are opt-in sample ranks only.</p>'+
+ '<h3>Optional local score pool</h3><p>Leaderboard lookup needs no peer files. To compare BuildVerse scores separately, import files from trusted friends. One default score per contributor and character. Only ranked builds with matching level, character, talents, weapon, unlocks and rotation count. At least 100 peers and five in each tail are needed. These are opt-in sample ranks only.</p>'+
  '<input type="file" id="peerFile" multiple accept=".json"><button id="clearPeers">Clear imported scores</button><p id="poolStatus" role="status"></p>')
  const inputs=gamesList.map((_,i)=>$('peer'+i)),btn=$('measure'),out=$('farmResults'),status=$('farmStatus'),poolStatus=$('poolStatus')
  const active=()=>dialog.open&&$('measure')===btn
+ $('fetchBoards').onclick=()=>showBoards($('liveBoards'),rosters.map((list,i)=>list[inputs[i].value]).filter(Boolean))
  function reset(){
+  $('liveBoards').innerHTML=''
+  $('fetchBoards').disabled=inputs.every(el=>el.value==='')
+  $('boardConsent').textContent=inputs[1].value===''?'Fribbels matches your UID locally.':'Checking sends the selected Genshin UID to Akasha. Fribbels matches locally.'
   out.innerHTML=''
   status.textContent=''
   btn.disabled=inputs.every(el=>el.value==='')
