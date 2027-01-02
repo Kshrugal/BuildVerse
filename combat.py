@@ -179,6 +179,36 @@ def rotation_issue(runs):
             return 'Overlapping targets prevent a reliable damage comparison.'
     return None
 
+def rotation_config(name,data):
+    lines=re.findall(r'(?im)^\s*'+name+r'\s+add\s+(?:set|stats)\s*[^;]*;',data)
+    clean=re.sub(r'(?im)^\s*'+name+r'\s+(?:char|add)\s+[^;]*;','',data)
+    def opts(m):
+        return 'options '+re.sub(r'(?i)\b(?:iteration|workers|debug)\s*=\s*\w+','',m[1])+' iteration=1000 workers=4;'
+    clean,n=re.subn(r'(?im)^\s*options\s+([^;]*);',opts,clean)
+    if not n:clean='options iteration=1000 workers=4;\n'+clean
+    return lines,re.sub(r'\n\s*\n','\n',clean)
+
+def stable_default(group,name,base,element,rank):
+    # Probe the same role and constellation with reference gear only. No
+    # equipped artifact or resulting score is an input to the decision.
+    if len(group)<2:return group
+    for index,row in enumerate(group[:5]):
+        position,_,_,data=row
+        if (position==0)!=(group[0][0]==0) or constellation(data,name)>rank:continue
+        lines,party=rotation_config(name,data)
+        if not lines:continue
+        main=benchmark.main_choices('\n'.join(lines),element)
+        sets='\n'.join(l for l in lines if re.search(r'\badd\s+set',l))+'\n'
+        try:
+            for stats in (benchmark.stats_line(name,main,[]),
+                          benchmark.reference_line(name,main,Counter(dict.fromkeys(benchmark.high,4)))):
+                probe=run_gc(base+sets+stats+party.replace('iteration=1000','iteration=32'),name,7)
+                if rotation_issue([probe]):break
+            else:return [row,*group[:index],*group[index+1:]]
+        except (Unsupported,KeyError,StopIteration):
+            continue
+    return group
+
 def gi(c,raw,choice,edit=None):
     name,base,gear=gi_build(c,raw)
     edit=edit or {}
@@ -192,18 +222,16 @@ def gi(c,raw,choice,edit=None):
         choice='manual'
         group=[(0,choice,[row['unit'] for row in edit['members']],base+gear)]
     if not group:raise Unsupported('No preset for '+name+'. Choose teammates in Edit team.')
+    element=dict(Fire='pyro',Water='hydro',Electric='electro',Ice='cryo',Rock='geo',Wind='anemo',Grass='dendro').get(roster[name]['element'],'phys')
+    if not choice and not edit.get('members'):
+        probe_base=custom_gi(name,base,'',[],edit)[0] if edit.get('lead') else base
+        group=stable_default(group,name,probe_base,element,rank)
     def portraits(names):
         return [roster.get(k,{}).get('icon_name') for k in names]
     for index,(_,t,team,data) in enumerate(group):
         if choice and t!=choice:continue
-        lines=re.findall(r'(?im)^\s*'+name+r'\s+add\s+(?:set|stats)\s*[^;]*;',data)
+        lines,clean=rotation_config(name,data)
         if not lines:continue
-        clean=re.sub(r'(?im)^\s*'+name+r'\s+(?:char|add)\s+[^;]*;','',data)
-        def opts(m):
-            return 'options '+re.sub(r'(?i)\b(?:iteration|workers|debug)\s*=\s*\w+','',m[1])+' iteration=1000 workers=4;'
-        clean,n=re.subn(r'(?im)^\s*options\s+([^;]*);',opts,clean)
-        if not n:clean='options iteration=1000 workers=4;\n'+clean
-        clean=re.sub(r'\n\s*\n','\n',clean)
         try:
             preset_party=clean
             if edit:
@@ -216,7 +244,6 @@ def gi(c,raw,choice,edit=None):
                 for row in ([edit['lead']] if 'lead' in edit else edit['members']):
                     if row['unit'] not in used or any(used[row['unit']][k]!=row[k] for k in ('rank','weapon','refine','level')):
                         raise Unsupported('gcsim could not apply all requested equipment. Check your team.')
-            element=dict(Fire='pyro',Water='hydro',Electric='electro',Ice='cryo',Rock='geo',Wind='anemo',Grass='dendro').get(roster[name]['element'],'phys')
             bench=benchmark.evaluate(name,lines,element,run,a,gear)
             if edit.get('members') and not edit.get('actions'):
                 # Keep the lead exactly as edited. Restore just the preset teammates.

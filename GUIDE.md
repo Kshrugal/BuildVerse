@@ -15,7 +15,7 @@ Click **Score** on any piece to inspect each substat’s points. **Relic SPD wei
 
 ## Teams and rotations
 
-The benchmark always uses the team in the card.
+The benchmark always uses the team in the card. Automatic Genshin selection checks up to five compatible candidates in the same role. It runs short resource checks with main stats alone and a balanced reference, taking the first rotation that passes. It never compares candidate grades. Choosing a preset explicitly skips this step.
 
 - **Rotation** lists the Fribbels team presets (Star Rail) or gcsim rotations (Genshin) for the character. Picking one reruns the benchmark.
 - **Edit team** changes teammates, their constellations or eidolons and their weapons, and the lead's weapon. **Use account builds** loads teammates from your imported roster.

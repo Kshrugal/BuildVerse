@@ -155,4 +155,17 @@ class TestRotationQuality(unittest.TestCase):
         self.assertEqual(out['choice'],'manual')
         for k in ['zero','reference','ceiling']:
             self.assertEqual(out[k]['build']['sets'],out['actual']['build']['sets'])
+    def test_default_skips_resource_stalls_without_score_selection(self):
+        from unittest.mock import patch
+        def entry(key):
+            return (0,key,[],f'amber char cons=0;\namber add stats atk=311 hp=4780;\nactive {key};')
+        choices=list(map(entry,['stalled','good','other']))
+        def probe(config,name,batch):
+            return dict(duration=90,timing=[dict(waits={'insufficient_energy':10 if 'active stalled;' in config else 0})])
+        with patch.object(combat,'run_gc',side_effect=probe) as run:
+            result=combat.stable_default(choices,'amber','','pyro',0)
+            self.assertEqual(result[0][1],'good')
+            self.assertEqual(run.call_count,3)
+            self.assertEqual(choices[0][1],'stalled')
+
 if __name__=='__main__':unittest.main()
