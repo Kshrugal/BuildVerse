@@ -1,0 +1,32 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloud-run
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'Kshrugal/BuildVerse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/333919591481/locations/global/workloadIdentityPools/github/providers/buildverse-main
+          service_account: buildverse-deploy@buildverse-kuzv74.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Build and deploy
+        env:
+          PROJECT: buildverse-kuzv74
+        run: ./cloudrun-deploy.sh "${GITHUB_SHA::12}"
