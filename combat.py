@@ -133,32 +133,65 @@ def gi_build(c,raw):
     gear+=name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in stats.items())+';\n'
     return name,base,gear
 
+def constellation(text,unit):
+    m=re.search(r'(?im)^\s*'+unit+r'\s+char[^;]*?cons\s*=\s*(\d+)',text)
+    return int(m[1]) if m else 0
+
+def select_rotation(name,group,choice,edit,rank):
+    # Never select by simulated score. Prefer compatible scripts in the lead role.
+    members=edit.get('members',[])
+    ranks={r['unit']:r['rank'] for r in members} or {name:rank}
+    def order(row):
+        i,key,team,text=row
+        missing=sum(max(0,constellation(text,k)-v) for k,v in ranks.items() if k in team)
+        return (missing,i!=0,abs(constellation(text,name)-rank),key)
+    group=sorted(group,key=order)
+    if members and not edit.get('actions'):
+        same=[row for row in group if set(row[2])==set(ranks)]
+        if same:
+            selected=next((r for r in same if r[1]==choice),None)
+            if not selected or order(selected)[0]>order(same[0])[0]:choice=same[0][1]
+        else:return group,'',dict(edit,actions=DEFAULT_ACTIONS),True
+    return group,choice,edit,False
+
+def teammate_source(row,names):
+    if row.get('source'):return row['source']
+    unit=row['unit']
+    # Prefer a support build with the same companions, weapon and constellation.
+    def fit(entry):
+        i,key,team,text=entry
+        weapon=re.search(r'(?im)^\s*'+unit+r'\s+add\s+weapon\s*=\s*"([^"]+)"',text)
+        wid=weapon[1] if weapon else ''
+        return (constellation(text,unit)>row['rank'],i==0,-len(set(team)&set(names)),
+                weapon_aliases.get(wid,wid)!=weapon_aliases.get(row['weapon'],row['weapon']),
+                abs(constellation(text,unit)-row['rank']),key)
+    if not templates[unit]:raise Unsupported('Import equipped artifacts for '+unit+' before using this teammate.')
+    text=min(templates[unit],key=fit)[3]
+    return '\n'.join(re.findall(r'(?im)^\s*'+unit+r'\s+(?:char|add)\s*[^;]*;',text))+'\n'
+
+def rotation_issue(runs):
+    for run in runs:
+        duration=run['duration']
+        if duration<=0:return 'No simulation time.'
+        if sum(t['waits'].get(k,0) for t in run['timing'] for k in ('insufficient_energy','insufficient_stamina'))>.05*duration:
+            return 'Energy or stamina waits exceed 5% of the run. Check the rotation.'
+        if (run.get('warnings') or {}).get('target_overlap'):
+            return 'Overlapping targets prevent a reliable damage comparison.'
+    return None
+
 def gi(c,raw,choice,edit=None):
     name,base,gear=gi_build(c,raw)
     edit=edit or {}
     group=templates[name]
-    auto=False
-    if not group:
-        if not edit.get('members'):raise Unsupported('No gcsim preset for '+name+'. Pick teammates in Edit team to score with a standard rotation.')
-        if not edit.get('actions'):edit,auto=dict(edit,actions=DEFAULT_ACTIONS),True
-        group=[(0,'manual',[row['unit'] for row in edit['members']],base+gear)]
-    def preset_cons(data,unit=name):
-        m=re.search(r'(?im)^\s*'+unit+r'\s+char[^;]*?cons\s*=\s*(\d+)',data)
-        return int(m[1]) if m else 0
-    user_cons=edit['lead']['rank'] if 'lead' in edit else (edit['members'][0]['rank'] if edit else int(c['rank'][1:]))
-    group=sorted(group,key=lambda row:(preset_cons(row[3])>user_cons,row[0]!=0,abs(preset_cons(row[3])-user_cons)))
-    if edit.get('members') and not edit.get('actions'):
-        units={row['unit'] for row in edit['members']}
-        same=[row for row in group if set(row[2])==units]
-        if same:
-            # An edited team that matches another preset reuses that rotation.
-            if choice not in {row[1] for row in same}:choice=same[0][1]
-        else:
-            # No preset was written for this team. Fall back to a generic
-            # skill/burst loop so the references still share one rotation.
-            edit=dict(edit,actions=DEFAULT_ACTIONS)
-            auto=True
-    options=[dict(id=t,team=team,cons=preset_cons(cfg),requirements={k:preset_cons(cfg,k) for k in team}) for _,t,team,cfg in group]
+    rank=(edit.get('lead') or (edit.get('members') or [{}])[0]).get('rank',int(c['rank'][1:]))
+    group,choice,edit,auto=select_rotation(name,group,choice,edit,rank)
+    options=[dict(id=t,team=team,cons=constellation(cfg,name),requirements={k:constellation(cfg,k) for k in team}) for _,t,team,cfg in group]
+    if edit.get('actions'):
+        # A custom script has no matching reference preset. Anchor it to the
+        # equipped set, with the same set active at all three roll budgets.
+        choice='manual'
+        group=[(0,choice,[row['unit'] for row in edit['members']],base+gear)]
+    if not group:raise Unsupported('No preset for '+name+'. Choose teammates in Edit team.')
     def portraits(names):
         return [roster.get(k,{}).get('icon_name') for k in names]
     for index,(_,t,team,data) in enumerate(group):
@@ -201,27 +234,30 @@ def gi(c,raw,choice,edit=None):
                     bench['growth']=dict(damage=enhanced['damage'],warnings=enhanced.get('warnings'))
                 except (Unsupported,subprocess.TimeoutExpired):
                     pass
-            # The three references run on the same team and rotation, so the
-            # benchmark measures the build under whatever team is selected.
-            reason=None
             notes=[]
-            if auto:
-                notes.append('No preset rotation for this team. A standard rotation is used for the build and all references: teammates use skill and burst when ready, and the lead attacks in between.')
-            elif edit.get('actions'):
-                notes.append('Custom rotation. The references use the same actions.')
-            elif preset_cons(data)>a['build'].get('cons',0):
-                notes.append('This rotation was written for C'+str(preset_cons(data))+'. The references use your constellation.')
-            waits=[w for w in bench.get('warnings') or [] if w in WAIT_NOTES]
-            if waits:
-                notes.append('gcsim: '+', '.join(WAIT_NOTES[w] for w in waits)+'. This affects the build and references alike.')
-            if edit.get('members') and not edit.get('actions') and any(row['rank']<preset_cons(data,row['unit']) for row in edit['members'][1:]):
-                notes.append('A teammate is below the constellation this rotation was written for.')
+            reason=rotation_issue([a,bench['zero'],bench['reference'],bench['ceiling']])
+            if edit.get('actions'):
+                notes.append('Estimated rotation · references keep the equipped set.' if auto else 'Custom script · references keep the equipped set.')
+                if any(not r.get('source') for r in edit['members'][1:]):
+                    notes.append('Some teammates use sample gear and talents.')
+                reason=reason or 'Preview only. Choose a compatible preset for a grade.'
+            elif any(constellation(data,row['unit'])>row['rank'] for row in a['members']):
+                reason='Rotation assumes higher constellations. Choose a compatible preset.'
+            if bench.get('warnings') and not reason:
+                waits=[WAIT_NOTES[w] for w in bench['warnings'] if w in WAIT_NOTES]
+                if waits:notes.append('Rotation caveat · '+', '.join(waits))
+            bench['reliability']='preview' if reason else 'preset'
             if len(c['gear'])<5:
                 reason='Equip all five artifacts to score this build.'
             bench['notes']=notes
-            if reason:bench['unranked']=reason
+            if reason:
+                bench['unranked']=reason
+                bench['reliability']='preview'
+                if (edit.get('actions') and 'score' in bench and len(c['gear'])==5
+                        and not rotation_issue([a,bench['zero'],bench['reference'],bench['ceiling']])):
+                    bench['estimate']=bench['score']
             benchmark.guard(bench,reason)
-            return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options,customRotation='standard' if auto else 'custom' if edit.get('actions') else None)
+            return dict(actual=a,**bench,presetCons=constellation(data,name),icons=portraits(team),team=team,choice=t,options=options,customRotation='standard' if auto else 'custom' if edit.get('actions') else None)
         except (Unsupported,subprocess.TimeoutExpired,StopIteration,KeyError) as err:
             if isinstance(err,subprocess.TimeoutExpired):raise
             if edit or choice or index>=2:
@@ -255,14 +291,43 @@ def generic_rotation(lead,mates):
     they are ready, the lead uses its own when ready and otherwise keeps attacking, so
     nobody idles waiting for energy. A skill or burst that changes the lead's attacks is
     followed by attacks until its status ends."""
-    lines=['active '+lead+';','while 1 {']
+    lines=['active '+lead+';']
+    if lead in ('raidenshogun','arlecchino'):lines.append(lead+' skill;')
+    lines.append('while 1 {')
     for unit in mates:
-        lines+=[f'  if .{unit}.skill.ready {{ {unit} skill; }}',f'  if .{unit}.burst.ready {{ {unit} burst; }}']
+        skill={'zhongli':'skill[hold=1]','kaedeharakazuha':'skill, high_plunge',
+               'kujousara':'skill, aim','xianyun':'skill, low_plunge'}.get(unit,'skill')
+        if unit=='yaemiko':
+            lines.extend(['  if .yaemiko.skill.ready { yaemiko skill; }']*3)
+        else:lines.append(f'  if .{unit}.skill.ready {{ {unit} {skill}; }}')
+        lines.append(f'  if .{unit}.burst.ready {{ {unit} burst; }}')
     def use(ability):
         status=stances().get(lead,{}).get(ability)
-        hold=f' while .{lead}.status.{status} > 0 {{ {lead} attack; }}' if status else ''
+        # Action patterns from the pinned gcsim character configs. Leave
+        # duration and resource checks to the simulator.
+        combo={'xiao':'jump, high_plunge','clorinde':'attack:3, skill',
+               'zibai':'attack:4, skill'}.get(lead,'attack')
+        hold=f' while .{lead}.status.{status} > 0 {{ {lead} {combo}; }}' if status else ''
+        if ability=='skill' and lead=='zibai':
+            hold=''' if .zibai.radiance >= 70 { zibai skill; }
+            for let i=0; i<4; i=i+1 {
+                if !.zibai.status.zibai-skill { break; }
+                if .zibai.burst.ready {
+                    if .zibai.cons >= 1 { zibai attack; }
+                    zibai burst, attack;
+                } else { zibai attack:4; }
+                while .zibai.status.zibai-skill && .zibai.radiance < 70 { zibai attack; }
+                if .zibai.radiance >= 70 { zibai skill; }
+            }'''
+        if ability=='skill' and lead=='varesa':hold=' varesa attack, high_plunge;'
+        if ability=='burst' and lead=='varesa':hold=''
+        if ability=='burst' and lead=='arlecchino':return ''
+        if ability=='skill' and lead=='hutao':hold=' hutao '+', '.join(['attack:2, charge, jump']*7)+';'
+        if lead=='neuvillette':hold=' neuvillette charge:2;' if ability=='burst' else ' neuvillette charge;'
         return f'  if .{lead}.{ability}.ready {{ {lead} {ability};{hold} }}'
-    lines+=[use('skill'),use('burst'),f'  {lead} attack;','}']
+    filler={'ganyu':'aim','amber':'aim','tighnari':'aim','lyney':'aim','arlecchino':'charge, attack:4'}.get(lead,'attack')
+    first,second=('burst','skill') if lead=='clorinde' else ('skill','burst')
+    lines+=[use(first),use(second),f'  {lead} {filler};','}']
     return '\n'.join(lines)+'\n'
 # Cooldown waits are normal in any rotation and are not shown.
 WAIT_NOTES=dict(insufficient_energy='some bursts wait for energy',insufficient_stamina='some actions wait for stamina',target_overlap='targets overlap')
@@ -297,10 +362,7 @@ def custom_gi(name,base,clean,team,edit):
         clean='options swap_delay=12 iteration=1000 workers=4 duration=90;\ntarget lvl=100 resist=0.1 radius=2 pos=0,2.4;\nenergy every interval=480,720 amount=1;\n'
         for row in rows[1:]:
             unit=row['unit']
-            if not templates[unit] and not row.get('source'):
-                raise Unsupported('Import equipped artifacts for '+unit+' before using this teammate.')
-            if row.get('source'):clean+=row['source']
-            else:clean+='\n'.join(re.findall(r'(?im)^\s*'+unit+r'\s+(?:char|add)\s*[^;]*;',templates[unit][0][3]))+'\n'
+            clean+=teammate_source(row,names)
             clean=change(clean,row)
         if edit['actions']==DEFAULT_ACTIONS:
             return base,clean+generic_rotation(names[0],names[1:]),names

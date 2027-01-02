@@ -215,9 +215,14 @@ def evaluate(name,lines,element,run,actual,equipped):
         top=max(unique,key=trial)
         # Refine the winner with legal one-upgrade moves. Keep the original
         # finalist in the independent confirmation round to limit search noise.
-        for p in transfers(m,unique[top]):
-            unique.setdefault(gear(m,p),p)
-        prefetch(unique)
+        current=top
+        for _ in range(3):
+            for p in transfers(m,unique[current]):
+                unique.setdefault(gear(m,p),p)
+            prefetch(unique)
+            winner=max(unique,key=trial)
+            if current==winner:break
+            current=winner
         finalists=sorted(unique,key=trial,reverse=True)[:3]
         if top not in finalists:finalists.append(top)
         text=confirm(finalists,6)

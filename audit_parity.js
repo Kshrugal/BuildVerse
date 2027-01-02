@@ -42,8 +42,16 @@ function simulated(n){
 
 // Random drops graded with the real characters' weights, to separate the scorer from farming habits.
 let equivalent=[]
+function records(files){
+ const unique=new Map()
+ for(const f of files)for(const l of fs.readFileSync(f,'utf8').split('\n').filter(Boolean)){
+  const r=JSON.parse(l)
+  unique.set(JSON.stringify([r.game,r.uid,r.id]),r)
+ }
+ return [...unique.values()]
+}
 function simulatedWithReal(files,n){
- const recs=files.flatMap(f=>fs.readFileSync(f,'utf8').trim().split('\n').filter(Boolean).map(l=>JSON.parse(l))).filter(r=>r.weights)
+ const recs=records(files).filter(r=>r.weights)
  const seen=new Set(),rows=[]
  const by={hsr:[],gi:[]}
  for(const r of recs){const k=r.game+r.id;if(seen.has(k))continue;seen.add(k)
@@ -57,13 +65,13 @@ function simulatedWithReal(files,n){
 }
 function table(head,rows){return ['| '+head.join(' | ')+' |','|'+head.map(()=>'---').join('|')+'|',...rows.map(r=>'| '+r.join(' | ')+' |')].join('\n')}
 function real(files){
- const recs=files.flatMap(f=>fs.readFileSync(f,'utf8').trim().split('\n').filter(Boolean).map(l=>JSON.parse(l)))
+ const recs=records(files)
  const out={}
  for(const r of recs){
-  if(!r.weights)continue
+  if(!r.weights||!Object.values(r.weights).some(Boolean))continue
   const s=S.summary(r.game,{gear:r.gear},r.weights,r.mains)
   const o=out[r.game]??={pieces:[],builds:[]}
-  s.scores.forEach((x,i)=>{if(x!=null&&s.ratings[i]!=='?')o.pieces.push(x)})
+  s.scores.forEach((x,i)=>{if(x!=null&&r.gear[i]&&s.ratings[i]!=='?')o.pieces.push(x)})
   // DPS builds only: Genshin leads must deal at least 40% of team damage (Star Rail presets are DPS only).
   if(r.score!=null&&(r.game==='hsr'||r.share>=.4))o.builds.push([s.total,r.score,r.name])
  }
@@ -72,7 +80,8 @@ function real(files){
 function fit(pts){
  const n=pts.length,mx=pts.reduce((a,p)=>a+p[0],0)/n,my=pts.reduce((a,p)=>a+p[1],0)/n
  const b=pts.reduce((a,p)=>a+(p[0]-mx)*(p[1]-my),0)/pts.reduce((a,p)=>a+(p[0]-mx)**2,0)
- return {n,slope:b,intercept:my-b*mx,mx,my}
+ const xs=pts.map(p=>p[0])
+ return {n,slope:b,intercept:my-b*mx,min:Math.min(...xs),max:Math.max(...xs)}
 }
 if(require.main!==module){module.exports={drop};return}
 console.log('## Simulated drops ('+(+process.env.N||200000).toLocaleString('en-US')+' per game and profile)\n')
@@ -81,13 +90,14 @@ const files=process.argv.slice(2)
 if(files.length){
  const r=real(files)
  console.log('\n## Real builds\n')
+ console.log(table(['Game','Eligible builds','130–139.9%','140–149.9%','150%+'],Object.entries(r).map(([g,o])=>[g,o.builds.length,...[130,140,150].map(v=>o.builds.filter(([,s])=>s>=v&&(v===150||s<v+10)).length)])))
  const rows=[]
  for(const g of ['hsr','gi']){const o=r[g];if(!o)continue
   const xs=o.pieces.sort((a,b)=>a-b),bs=o.builds.map(b=>b[1]).sort((a,b)=>a-b)
   rows.push([g==='gi'?'Genshin':'Star Rail',xs.length,(xs.reduce((a,b)=>a+b,0)/xs.length).toFixed(1),...bands.map(([,v])=>pct(xs,x=>x>=v).toFixed(1)+'%'),bs.length,bs.length?bs[Math.floor(bs.length/2)].toFixed(1)+'%':'—',bs.length?pct(bs,x=>x>=100).toFixed(0)+'%':'—'])}
  console.log(table(['Game','Pieces','Mean piece','≥ S','≥ SS','≥ SSS','≥ WTF','DPS builds','Median benchmark','≥ 100%'],rows))
  console.log('\nBenchmark against average piece score (least squares):\n')
- console.log(table(['Game','Builds','Benchmark at avg piece 40','at 50','at 60'],['hsr','gi'].filter(g=>r[g]?.builds.length>2).map(g=>{const f=fit(r[g].builds.filter(b=>b[0]!=null));return [g==='gi'?'Genshin':'Star Rail',f.n,...[40,50,60].map(x=>(f.intercept+f.slope*x).toFixed(1)+'%')]})))
+ console.log(table(['Game','Builds','Benchmark at avg piece 40','at 50','at 60'],['hsr','gi'].filter(g=>r[g]?.builds.length>2).map(g=>{const f=fit(r[g].builds.filter(b=>b[0]!=null));return [g==='gi'?'Genshin':'Star Rail',f.n,...[40,50,60].map(x=>Number.isFinite(f.slope)&&x>=f.min&&x<=f.max?(f.intercept+f.slope*x).toFixed(1)+'%':'—')]})))
  console.log('\nRandom drops graded with each sampled character\'s own weights (20,000 per character):\n')
  console.log(table(['Game','Characters','Mean','≥ S','≥ SS','≥ SSS','≥ WTF'],simulatedWithReal(files,20000)))
  console.log('\nGenshin score as rare as each Star Rail threshold:\n')

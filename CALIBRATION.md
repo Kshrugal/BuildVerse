@@ -1,6 +1,6 @@
 # How scores are calibrated
 
-BuildVerse grades builds the way the [Fribbels HSR Optimizer](https://github.com/fribbels/hsr-optimizer) does, and uses the same scale in Genshin so a percentage means the same amount of investment in both games.
+The games share a benchmark scale. At 140%, the lead has covered 40% of the damage interval from the reference to the estimated ceiling. This definition does not imply equal resources, time or rarity.
 
 ## DPS benchmark
 
@@ -31,7 +31,7 @@ The remaining 20 rolls of the 100% build go wherever they add the most damage. B
 
 ### Why 80% roll quality in both games
 
-Fribbels rolls the benchmark at 80% of a maximum roll. An average Star Rail roll is 90% and an average Genshin roll is 85%, so matching the ratio to an average roll would give Genshin a 75.6% benchmark. Both were tested. The parity audit below settles it: at 80%, builds with the same average piece score get the same benchmark in both games (within 0 to 4 points across 77 real DPS builds). A 75.6% benchmark would put Genshin builds several points higher than Star Rail builds with the same pieces.
+The 100% reference retains Fribbels’ 80% roll quality. Changing it to 75.6% would lower the Genshin reference. No multiplier is fitted to any player. The 200% search now explores up to three rounds of legal single-upgrade transfers and checks finalists with fresh seeds.
 
 ## Artifact and relic grades
 
@@ -44,7 +44,9 @@ Each piece is graded with the [Fribbels relic scorer](https://github.com/fribbel
 
 Star Rail uses Fribbels' character weights. Genshin has no equivalent table, so weights are measured on the 100% reference build: the damage gain from four maximum rolls of each stat, relative to the best stat, in quarter steps. That build is already balanced, so the weights describe the character rather than what your gear lacks. CRIT Rate and CRIT DMG share one weight, as in Fribbels.
 
-## Cross-game parity
+## Historical cross-game parity audit
+
+The results below predate the stricter rotation checks and expanded ceiling search in v0.11. Treat them as historical diagnostics. The real-build sample cannot establish parity near 140%. The audit now deduplicates account-character pairs, translates Genshin main-stat names to display labels, reports tail counts and withholds extrapolated fits.
 
 A grade should mean the same thing in both games. `audit_parity.py` and `audit_parity.js` check this in two ways:
 
@@ -91,7 +93,7 @@ The other inputs are already equal. The flat-stat factor of 0.4 matches both gam
 | Star Rail | 39 | 63.4% | 82.6% | 101.8% |
 | Genshin | 38 | 59.1% | 80.6% | 102.1% |
 
-At the same average piece score, the benchmark lands within 0 to 4 points in both games. So the 80% roll quality keeps the DPS scale in line with the piece grades, and neither game is inflated.
+These are fitted averages from 77 builds, with differences up to 4.3 points in this table. A fit near 100% cannot demonstrate agreement at 140%.
 
 ### Real builds
 
@@ -100,11 +102,11 @@ At the same average piece score, the benchmark lands within 0 to 4 points in bot
 | Star Rail | 307 | 40.0 | 30.6% | 15.0% | 4.2% | 0.3% | 39 | 71.9% | 15% |
 | Genshin | 324 | 46.8 | 45.1% | 27.8% | 9.6% | 1.5% | 38 | 84.9% | 29% |
 
-Real Genshin pieces score higher than real Star Rail relics. Random drops show the scorer is not the cause, so this comes from the accounts: Genshin players have farmed artifacts for longer, and public showcases favor finished builds. The benchmark moves with the piece scores (see above), so it reflects the same difference.
+The two samples differ. The data cannot separate selection effects, gear investment, character mix and scoring differences.
 
 Run it again with `python3 audit_parity.py SAMPLE_DIR builds.jsonl` on saved Enka and Mihomo responses, then `node audit_parity.js builds.jsonl`.
 
 ## Limits
 
 - Genshin references depend on the gcsim rotation. Pick a rotation that matches how you play the character.
-- The artifact search can miss the best layout. It errs toward a weaker reference, which would raise your score, so scores near a grade boundary can be a point or two high.
+- The search can miss the best gear and overstate the score. Sampling intervals exclude this uncertainty. Generated and manual rotations are previews. Extended resource waits or insufficient constellations prevent a grade.

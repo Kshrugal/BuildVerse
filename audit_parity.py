@@ -9,7 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 import server,combat
 
 def jobs(folder):
-    for f in sorted(glob.glob(os.path.join(folder,'*.json'))):
+    for f in sorted(glob.glob(os.path.join(folder,'*-*.json'))):
+        if not os.path.basename(f).startswith(('hsr-','gi-')):continue
         game,uid=os.path.basename(f)[:-5].split('-')
         raw=json.load(open(f))
         p=server.hsr(raw) if game=='hsr' else server.genshin(raw)
@@ -30,7 +31,8 @@ def score(job):
         else:
             s=combat.gi(c,raw,'')
             weights=s.get('autoWeights');m=s.get('mains')
-            mains=m and {2:[m[2]],3:[m[3]],4:[m[4]]}
+            labels={'cr':'CRIT Rate','cd':'CRIT DMG','atk%':'ATK%','hp%':'HP%','def%':'DEF%','em':'Elemental Mastery','er':'Energy Recharge','heal':'Healing Bonus','phys%':'Physical DMG'}
+            mains=m and {i:[labels.get(m[i],m[i].removesuffix('%').capitalize()+' DMG')] for i in (2,3,4)}
     except Exception as e:
         s={'error':str(e)};weights=mains=None
     return dict(game=game,uid=uid,name=c['name'],id=c['id'],gear=c['gear'],weights=weights,mains=mains,

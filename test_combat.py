@@ -107,4 +107,52 @@ class GenericRotationTests(unittest.TestCase):
         self.assertTrue(text.rstrip().endswith('raidenshogun attack;\n}'))
         plain=combat.generic_rotation('bennett',['jean','yaemiko','zhongli'])
         self.assertNotIn('status',plain)
+
+class TestRotationQuality(unittest.TestCase):
+    def test_requirements_and_fallback(self):
+        units=['amber','diona','rosaria','bennett']
+        members=[dict(unit=u,rank=0) for u in units]
+        group=[(0,'first',units,'diona char cons=6;'),(0,'other',units,'diona char cons=0;')]
+        _,key,_,auto=combat.select_rotation('amber',group,'first',dict(members=members),0)
+        self.assertEqual(key,'other')
+        self.assertFalse(auto)
+        members[1]['unit']='jean'
+        _,key,edit,auto=combat.select_rotation('amber',group,'first',dict(members=members),0)
+        self.assertTrue(auto)
+        self.assertEqual(key,'')
+        self.assertEqual(edit['actions'],combat.DEFAULT_ACTIONS)
+
+    def test_energy_gate(self):
+        run=dict(duration=100,timing=[dict(waits={'insufficient_energy':3}),dict(waits={'skill_cd':30})])
+        self.assertIsNone(combat.rotation_issue([run]))
+        run['timing'][1]['waits']['insufficient_stamina']=3
+        self.assertIn('5%',combat.rotation_issue([run]))
+
+    def test_generated_rotations(self):
+        import re
+        for lead in 'raidenshogun hutao clorinde ganyu neuvillette xiao varesa arlecchino zibai yaemiko'.split():
+            with self.subTest(lead=lead):
+                names=[lead,'zhongli','yaemiko' if lead!='yaemiko' else 'fischl','jean']
+                text='options swap_delay=12 iteration=10 workers=2 duration=90;\ntarget lvl=100 resist=0.1 radius=2 pos=0,2.4;\nenergy every interval=480,720 amount=1;\n'
+                for n in names:
+                    d=combat.templates[n][0][3]
+                    text+='\n'.join(re.findall(r'(?im)^\s*'+n+r'\s+(?:char|add)\s*[^;]*;',d))+'\n'
+                a=combat.run_gc(text+combat.generic_rotation(lead,names[1:]),lead,1)
+                self.assertGreater(a['damage'],0)
+                self.assertIsNone(combat.rotation_issue([a]))
+                if lead=='raidenshogun':self.assertTrue(any('Musou Isshin' in k for k in a['sources']))
+
+    def test_custom_uses_equipped_set(self):
+        raw=json.loads((combat.root/'fixtures/amber.json').read_text())
+        c=server.genshin(raw)['chars'][0]
+        group=next(g for g in combat.templates['amber'] if g[1]=='7DGgwFBWfcQK')
+        members=combat.run_gc(group[3],'amber')['members']
+        members[0].update(weapon='skywardharp')
+        edit=dict(members=members,actions='2 skill; 3 skill; 4 skill; 1 aim:3')
+        out=combat.gi(c,raw['avatarInfoList'][0],group[1],edit)
+        self.assertNotIn('error',out)
+        self.assertNotIn('score',out)
+        self.assertEqual(out['choice'],'manual')
+        for k in ['zero','reference','ceiling']:
+            self.assertEqual(out[k]['build']['sets'],out['actual']['build']['sets'])
 if __name__=='__main__':unittest.main()
