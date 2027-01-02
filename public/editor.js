@@ -112,7 +112,7 @@ async function teamEditor(b){
 async function explain(){
  const {grades}=await library
  modal(`<h2>DPS benchmark</h2><p>Each character is measured against three builds in the same scenario. Scores interpolate from the baseline to the benchmark and then to the ceiling.</p>
- <p>Star Rail uses the Fribbels engine. Genshin uses gcsim with five artifacts, a fixed team and a search over main stats and legal substat allocations.</p>
+ <p>Star Rail uses the Fribbels engine. Genshin uses gcsim with five artifacts, a fixed team and a search over main stats and legal substat allocations. The 100% reference uses KQM average five-star rolls. A character can contribute little team damage and still beat their own reference. Check field time, burst counts and stat gains in Simulation details.</p>
  <div class="scale">${grades.map(([n,k])=>'<span><b>'+k+'</b> '+n+'%</span>').join('')}</div>
  <p>Below 40% Fribbels returns “?”. Grades measure relative performance. They do not establish equal farming time or player percentiles. Genshin estimates can vary with sampling and rotation choice.</p><button id="gearHelp">About substat scores</button>`)
  $('gearHelp').onclick=()=>{dialog.close();gearHelp()}

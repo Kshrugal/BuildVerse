@@ -31,6 +31,47 @@ function loadout(b){
 function simPicker(s){
  return !s?.options?.length?'':`<select aria-label="Team and rotation" id="rotation">${s.options.map(o=>`<option value="${o.id}" ${s.choice===o.id?'selected':''}>${esc(o.name||o.team.map(pretty).join(' / ')+' · C'+o.cons+' · '+o.id)}</option>`).join('')}</select>`
 }
+const statNames={'atk%':'ATK%','hp%':'HP%','def%':'DEF%',em:'Elemental Mastery',cr:'CRIT Rate',cd:'CRIT DMG',er:'Energy Recharge',heal:'Healing Bonus','phys%':'Physical DMG'}
+const statLabel=k=>statNames[k]||pretty(k.replace('%',' DMG'))
+function rangeText(s){
+ if(!s.bounds||s.score==null)return '—'
+ const [lo,hi]=s.bounds
+ return (lo<0?'Below baseline':fmt(lo)+'%')+' – '+(hi>200?'Above ceiling':(Math.ceil(hi*10)/10).toFixed(1)+'%')
+}
+function gradeNote(s){
+ if(s.score==null||!s.bounds)return ''
+ const [lo,hi]=s.bounds
+ return gameData.grades.some(([threshold])=>lo<threshold&&hi>=threshold)
+  ?'<small class="warn">Range crosses a grade cutoff</small><br>':''
+}
+function gearNotes(b,s){
+ const out=[]
+ slots.gi.forEach((slot,i)=>{
+  const r=b.c.gear[i]
+  if(!r)return out.push(slot+' missing')
+  const cap=[0,4,8,12,16,20][r[5]]
+  if(r[1]<cap)out.push(slot+' +'+r[1]+' → +'+cap)
+  if(r[5]<5)out.push(slot+' is '+r[5]+'★')
+ })
+ if(s.growth)out.push('Max main stats alone · '+num(s.growth.damage)+' DPS ('+(s.growth.damage>=s.actual.damage?'+':'')+((s.growth.damage/s.actual.damage-1)*100).toFixed(1)+'%)')
+ return out.length?'<p class="warn">'+out.map(esc).join(' · ')+'</p>':''
+}
+function diagnostics(b,s){
+ const a=s.actual
+ const best=Object.entries(s.gains).sort((x,y)=>y[1]-x[1])
+ const timing=a.timing.map(r=>{
+  const waits=Object.entries(r.waits).filter(([,v])=>v>=.05).map(([k,v])=>k.replaceAll('_',' ')+' '+v.toFixed(1)+'s')
+  return '<tr><td>'+esc(gameData.gi.units[r.unit]?.name||pretty(r.unit))+'</td><td>'+r.field.toFixed(1)+'s</td><td>'+r.skills.toFixed(1)+'</td><td>'+r.bursts.toFixed(1)+'</td></tr>'+
+   (waits.length?'<tr><td colspan="4" class="delay">Waits · '+esc(waits.join(' · '))+'</td></tr>':'')
+ }).join('')
+ return '<h3>Equipped build</h3>'+gearNotes(b,s)+
+  (s.growth?'<p>The leveling preview keeps your artifact rarity, sets and substats. It excludes future substat upgrades.</p>':'')+
+ '<p>'+fmt(100*a.damage/a.teamDamage)+'% of team damage over '+fmt(a.duration)+'s. Counts and times are averages per run.</p>'+
+  '<table class="timing"><thead><tr><th>Character</th><th>Field</th><th>Skills</th><th>Bursts</th></tr></thead><tbody>'+timing+'</tbody></table>'+
+  '<h3>Which stats help this build?</h3><p>Estimated personal DPS gain from adding three maximum rolls of one stat to your current gear. Each test uses the same 96 seeds. Small differences can be noise. Healing and shields are excluded.</p>'+
+  best.map(([k,v])=>'<div class="gain"><span>'+statLabel(k)+'</span><meter min="0" max="'+(best[0][1]||1)+'" value="'+v+'"></meter><b>'+(v>0?'+'+(100*v).toFixed(2)+'%':'No gain')+'</b></div>').join('')+
+  '<p>Auto weights use a common reference build so a stat you already capped can still earn gear credit.</p>'
+}
 function simView(b,compact=false){
  const s=result(b),hsr=b.p.game==='hsr'
  if(!s)return '<div class="loading">'+(hsr?'Running Fribbels':'Searching artifact builds with gcsim')+'…</div>'
@@ -40,16 +81,17 @@ function simView(b,compact=false){
  <div>100% reference · ${hsr?short(s.benchmark):num(s.benchmark)+' DPS'}</div>
  <small>0% baseline · ${hsr?short(s.baseline):num(s.baseline)+' DPS'}</small>
  <p>${fmt(s.ratio)}% of reference damage${hsr?'':'<br>Team DPS · '+num(s.actual.teamDamage)}</p>
- ${s.unranked?'<p class="warn">'+esc(s.unranked)+'</p>':hsr?'':'<small>gcsim estimate ±'+s.margin.toFixed(2)+' pts</small><br>'+ (s.warnings?.length?'<small class=warn>Cooldown warnings · see details</small><br>':'')}<small>${s.team.map(t=>esc(t.name||gameData.gi.units[t]?.name||pretty(t))).join(' · ')}</small><button data-breakdown="${b.key}">Simulation details</button>`
+ ${s.unranked?'<p class="warn">'+esc(s.unranked)+'</p>':hsr?'':'<small>95% range · '+rangeText(s)+'</small><br>'+ (s.warnings?.length?'<small class=warn>Cooldown warnings · see details</small><br>':'')}${gradeNote(s)}${!hsr&&s.unranked?gearNotes(b,s):''}<small>${s.team.map(t=>esc(t.name||gameData.gi.units[t]?.name||pretty(t))).join(' · ')}</small><button data-breakdown="${b.key}">Simulation details</button>`
  const team=hsr?s.team.map(t=>`<div class="member" title="${esc(t.name+' · '+t.cone)}"><img src="/game/icon/avatar/${t.characterId}.webp" alt="${esc(t.name)}"><small>E${t.characterEidolon}</small><img class="cone" src="/game/icon/light_cone/${t.lightCone}.webp" alt="${esc(t.cone)}"><small>S${t.lightConeSuperimposition}</small></div>`).join(''):s.team.map((k,i)=>{
  const m=s.actual.members.find(m=>m.unit===k),w=gameData.gi.weapons[m?.weapon]
  return `<div class="member" title="${esc((gameData.gi.units[k]?.name||k)+' · '+(w?.name||m?.weapon))}">${img(s.icons[i])}<small>C${m?.rank??0}</small>${w?img(w.icon.slice(5),'cone'):''}<small>R${m?.refine??1}</small></div>`
  }).join('')
- const stats=hsr?Object.entries(s.stats).map(([k,v])=>line([k+' ↑',k==='ATK'?Math.floor(v):k==='SPD'?fmt(v):fmt(100*v)+'%'])).join(''):[['Team DPS',num(s.actual.teamDamage)],['Reference DPS',num(s.reference.damage)],['Duration',fmt(s.actual.duration)+'s'],['Trials',num(s.actual.n)],['95% margin',s.margin==null?'—':'±'+s.margin.toFixed(2)+' pp']].map(x=>line(x)).join('')
+ const stats=hsr?Object.entries(s.stats).map(([k,v])=>line([k+' ↑',k==='ATK'?Math.floor(v):k==='SPD'?fmt(v):fmt(100*v)+'%'])).join(''):[['Team DPS',num(s.actual.teamDamage)],['Reference DPS',num(s.reference.damage)],['Duration',fmt(s.actual.duration)+'s'],['Trials',num(s.actual.n)],['95% range',rangeText(s)]].map(x=>line(x)).join('')
  return `${line(hsr?['Combo DMG',short(s.damage)]:['Personal DPS',num(s.actual.damage)])}
  <button class="bigscore" data-breakdown="${b.key}">${score}<br>DPS Benchmark</button>
  <small>${fmt(s.ratio)}% of reference damage</small>
  ${s.unranked?'<p class="error">'+esc(s.unranked)+'</p>':''}
+ ${hsr?'':gearNotes(b,s)}
  <div class="party ${b.p.game}">${team}</div>${state.edits?.[b.key]?.actions?'<small>Custom rotation · 90s</small>':''}${simPicker(s)}<button class="editTeam" data-edit>${state.edits?.[b.key]?'Edit custom team':'Edit team & gear'}</button>
  ${!hsr&&!state.edits?.[b.key]?.actions&&s.presetCons>+loadout(b).rank.slice(1)?'<p class="error">Rotation written for C'+s.presetCons+'. Check that your character can perform it.</p>':''}<div class="combat">Combat Stats</div>${stats}<button class="detailsBtn" data-breakdown="${b.key}">Simulation details</button>`
 }
@@ -62,10 +104,10 @@ function breakdown(key){
  <h3 class="gold">${s.score==null?'Unranked':fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)}</h3><p>${fmt(s.ratio)}% of reference damage · ${esc(loadout(b).name)}</p>${table(rows)}
  ${hsr?`<p>Fribbels compares this build with three anchors on its scale from baseline through benchmark to perfection. It evaluates a fixed combo with max level and traces. Combo damage is not a per-second value.</p>
  ${s.team.map(t=>'<p>'+esc(t.name+' E'+t.characterEidolon+' · '+t.cone+' S'+t.lightConeSuperimposition)+'</p>').join('')}`:
- `<p>Mean personal DPS over ${s.actual.n} trials per build. ${s.unranked||'Approximate 95% sampling margin ±'+s.margin.toFixed(2)+' score points.'} Search and modeling uncertainty are additional.</p>
+ `<p>Mean personal DPS over ${s.actual.n} trials per build. ${s.unranked||'Approximate 95% sampling range · '+rangeText(s)+'.'} Search and modeling uncertainty are additional.</p>
  ${[s.actual,s.zero,s.reference,s.ceiling].some(a=>Object.keys(a.warnings||{}).length)?'<p class="warn">gcsim reported rotation warnings. Check the configurations below before comparing scores.</p>':''}
- <p>All runs keep the selected weapon, talents, character level, constellation, team and rotation. The baseline uses main stats only. The 100% build has 40 minimum rolls with diminishing returns. The estimated ceiling uses 45 maximum rolls. The search samples legal builds and may miss the optimum.</p>
- <p>Reference main stats · ${s.mains.map(esc).join(' / ')}</p>
+ <p>All runs keep the selected weapon, talents, character level, constellation, team and rotation. The baseline uses main stats only. The 100% build uses 40 five-star average rolls with KQM distribution limits. The estimated ceiling uses 45 maximum rolls. The search samples legal builds and may miss the optimum.</p>
+ ${gradeNote(s)}${diagnostics(b,s)}<h3>Reference equipment</h3><p>Main stats · ${s.mains.map(statLabel).map(esc).join(' / ')}</p>
  <details><summary>Artifact roll allocations</summary>${s.allocations.map((plan,i)=>'<h3>'+(i?'Estimated ceiling':'Benchmark')+'</h3>'+plan.map((row,j)=>'<p>'+slots.gi[j]+' · '+Object.entries(row).map(([stat,n])=>esc(stat)+' ×'+n).join(', ')+'</p>').join('')).join('')}</details>
  ${[s.actual,s.zero,s.reference,s.ceiling].map((a,i)=>'<details><summary>'+['Equipped','Baseline','Benchmark','Estimated ceiling'][i]+' configuration</summary><pre>'+esc(a.config)+'</pre></details>'+(Object.keys(a.warnings||{}).length?'<pre>'+esc(JSON.stringify(a.warnings))+'</pre>':'')).join('')}`}
  <h3>${hsr?'Rotation damage':'DPS by source'}</h3>${table(rotation)}

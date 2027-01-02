@@ -102,7 +102,7 @@ function weightList(b){
 }
 function board(){
  const list=ranking()
- return `<section class="board"><h1>Build comparison</h1> ${modeBar()}<p>${mode==='dps'?'Ranked against each character’s own reference. Scores compare builds, not raw damage or farming time. Genshin estimates use personal DPS. Star Rail uses damage per combo. <button data-scale>Scoring and grades</button>':'Ranked by average substat score. Different weights can change the ranking. <button data-info>How it works</button>'}</p>
+ return `<section class="board"><h1>Build comparison</h1> ${modeBar()}<p>${mode==='dps'?'Ranked against each character’s own reference. Close scores with overlapping ranges may change order. Scores do not measure farming time. Genshin estimates use personal DPS. Star Rail uses damage per combo. <button data-scale>Scoring and grades</button>':'Ranked by average substat score. Different weights can change the ranking. <button data-info>How it works</button>'}</p>
  ${list.length?'<button class="blue download" data-save>Export PNG</button>':''}<div class="cards">${list.map((b,i)=>`<article>${mode==='dps'&&result(b)?.score!=null?'<span class="place">#'+(1+list.filter(x=>result(x)?.score!=null&&+fmt(result(x).score)>+fmt(result(b).score)).length)+'</span>':''}<button class="remove" data-pin="${b.key}" aria-label="Unpin">×</button><button class="avatar" data-open="${b.key}">${img(b.c.icon)}</button>
  <h2>${esc(b.c.name)}</h2>${esc(b.p.name)} · ${b.p.uid}<p>${games[b.p.game]} · Lv${b.c.lv} · ${loadout(b).rank} · ${loadout(b).weapon?.[2]||'—'}<br>${esc(loadout(b).name)}</p>
  ${mode==='dps'?simView(b,true):`<h2 class="gold">${b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total)}</h2>
@@ -226,7 +226,7 @@ async function exportBoard(){
  const s=result(b)
  if(s?.score==null){text('Unranked',168,180,20,'white','center');text(s?.unranked||s?.error||'Unavailable',168,220,14,'white','center');ctx.restore();return}
  text(fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade),168,176,23,'#ffbc74','center')
- const lines=b.p.game==='hsr'?['Fribbels · '+fmt(s.score)+'% · '+s.grade,'Combo DMG · '+short(s.damage),'Benchmark · '+short(s.benchmark),...s.team.map(t=>t.name+' E'+t.characterEidolon+' S'+t.lightConeSuperimposition),...s.rotation.map(t=>t.actionType+' · '+num(t.damage))]:['gcsim · '+(state.edits?.[b.key]?.actions?'Custom':s.choice),'Personal DPS · '+num(s.actual.damage),'Reference DPS · '+num(s.reference.damage),'Team DPS · '+num(s.actual.teamDamage),'95% margin ±'+s.margin.toFixed(2)+' pp',...s.team.map(pretty)]
+ const lines=b.p.game==='hsr'?['Fribbels · '+fmt(s.score)+'% · '+s.grade,'Combo DMG · '+short(s.damage),'Benchmark · '+short(s.benchmark),...s.team.map(t=>t.name+' E'+t.characterEidolon+' S'+t.lightConeSuperimposition),...s.rotation.map(t=>t.actionType+' · '+num(t.damage))]:['gcsim · '+(state.edits?.[b.key]?.actions?'Custom':s.choice),'Personal DPS · '+num(s.actual.damage),'Reference DPS · '+num(s.reference.damage),'Team DPS · '+num(s.actual.teamDamage),'95% range · '+rangeText(s),...s.team.map(pretty)]
  lines.forEach((v,j)=>text(v,168,225+38*j,16,'white','center'))
  }else{
  text(b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total),168,170,28,'#ffbc74','center')

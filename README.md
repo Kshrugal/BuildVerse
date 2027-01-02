@@ -17,6 +17,10 @@ Keep Terminal open while playing with builds. Press Control+C there to stop the 
 
 ![Comparing Star Rail relics and Genshin artifacts](docs/comparison.png)
 
+## Find your next upgrade
+
+Open **Simulation details** on a Genshin build to check field time and energy delays, preview leveling unfinished artifacts and compare the estimated DPS gain from different stats. The [guide](GUIDE.md) explains the five-star reference and sampling ranges.
+
 ## What the scores mean
 
 [Fribbels](https://github.com/fribbels/hsr-optimizer) powers Star Rail benchmarks. Genshin estimates use [gcsim](https://github.com/genshinsim/gcsim). Auto weights use Fribbels character data or simulated Genshin stat gains. Each comparison shows personal damage alongside its own reference. Custom Genshin scripts are unranked previews. Matching percentages don’t guarantee equal farming difficulty. **Rarity** estimates relative standing when enough comparable profiles are saved.

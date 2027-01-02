@@ -30,3 +30,11 @@ body form select{min-width:164px}body form button,body form input{min-height:38p
 #cohorts{margin:12px 0;display:grid;gap:10px}#cohorts div{border:var(--edge);padding:12px;border-radius:14px;background:#111e3644}#cohorts b{color:#ffcf82}
 @media(max-width:700px){body form select{min-width:0;padding-left:6px;padding-right:21px;background-position:right 6px center}nav strong{font-size:15px}nav button{font-size:12px;padding:6px}nav{gap:2px}}
 #modal select[id^=peer]{display:block;width:100%;margin:4px 0 12px}#measure:disabled{opacity:.55}
+.timing{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.timing th,.timing td{padding:6px 4px;text-align:right}
+.timing th:first-child,.timing td:first-child{text-align:left}
+.timing .delay{font-size:12px;color:#ffcf91;padding-top:0}
+.timing th,.timing tr:not(:has(.delay)) td{border-top:1px solid #ffffff20}
+.gain{display:grid;align-items:center;grid-template-columns: minmax(105px,1.5fr) 2fr 72px;gap:6px;font-size:14px;padding:4px 0}
+.gain b{text-align:right;font-variant-numeric:tabular-nums}
+.gain meter{width:100%;accent-color:#72ddcf}
