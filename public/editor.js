@@ -124,9 +124,11 @@ async function teamEditor(b){
 }
 async function explain(){
  const {grades}=await library
- modal(`<h2>DPS benchmark</h2><p>Each character is measured against three builds in the same scenario. Scores interpolate from the baseline to the benchmark and then to the ceiling.</p>
- <p>Star Rail uses the Fribbels engine. Genshin ranks your lead with a fixed default preset. The selected team score compares your build and its references in your chosen rotation. Genshin uses gcsim with five artifacts, a fixed team and a search over main stats and legal substat allocations. The 100% reference uses KQM average five-star rolls. A character can contribute little team damage and still beat their own reference. Check field time, burst counts and stat gains in Simulation details.</p>
- <div class="scale">${grades.map(([n,k])=>'<span><b>'+k+'</b> '+n+'%</span>').join('')}</div>
- <p>Below 40% Fribbels returns “?”. Grades measure relative performance. They do not establish equal farming time or player percentiles. Genshin estimates can vary with sampling and rotation choice.</p><button id="gearHelp">About substat scores</button>`)
+ modal(`<h2>How scores work</h2>
+ <p><b>DPS benchmark.</b> Your damage is placed between three builds of the same character, with the same team, rotation, weapon and constellations or eidolons. Only the gear changes.</p>
+ <div class="anchors"><span><b>0%</b>Main stats only</span><span><b>100%</b>8 rolls per piece at 80% quality</span><span><b>200%</b>Every roll perfect</span></div>
+ <p>Star Rail runs Fribbels’ own benchmark. Genshin runs gcsim with Fribbels’ roll budget mapped to five artifacts, so a percentage means the same investment in both games. Picking another team or rotation changes your damage, not the meaning of the score.</p>
+ <div class="scale">${grades.map(([n,k])=>'<span><b>'+k+'</b>'+n+'%</span>').join('')}</div>
+ <p class="muted">Below the lowest grade Fribbels shows “?”. Genshin results also depend on how well the gcsim rotation matches your play.</p><button id="gearHelp">How piece grades work</button>`)
  $('gearHelp').onclick=()=>{dialog.close();gearHelp()}
 }

@@ -62,36 +62,38 @@ function line([k,v,n,raw],cls=''){
 const scoreText=(n,r)=>n==null?'—':fmt(n)+' ('+(r||grade(n))+')'
 function gearCard(b,i){
  const {p,c,scores}=b,r=c.gear[i],slot=slots[p.game][i]
- if(!r)return '<div class="piece empty">'+slot+' · Unequipped</div>'
- return `<div class="piece" title="${esc(slot+' · '+r[2]+' · '+r[5]+'★')}"><div class="piecehead">${img(r[0])}<span class="check">✓</span> +${r[1]}${img(c.icon,'mini')}</div>${line(r[3],'main')}<div class="subs">${r[4].map(s=>line(s)).join('')}</div>${line(['Score',scoreText(scores[i],b.ratings[i])],'score')}</div>`
+ if(!r)return '<div class="piece empty">'+slot+'<small>Empty</small></div>'
+ const rating=b.ratings[i]
+ return `<div class="piece" title="${esc(slot+' · '+r[2]+' · '+r[5]+'★')}"><div class="piecehead">${img(r[0])}<span>${esc(slot)}<small>${esc(r[2])}</small></span><b>+${r[1]}</b></div>${line(r[3],'main')}<div class="subs">${r[4].map(s=>line(s)).join('')}</div><div class="piecescore"><span>Score</span><b>${scores[i]==null?'—':fmt(scores[i])}</b><em class="g${rating.replace('+','p').replace('?','q')}">${rating}</em></div></div>`
 }
 function sets(c){
  const sets=new Map()
  for(const r of Object.values(c.gear))sets.set(r[2],[r[0],(sets.get(r[2])?.[1]||0)+1])
- return [...sets].map(([k,[src,n]])=>`<div class="set">${img(src)}${esc(k)}<b>×${n}</b></div>`).join('')
+ return [...sets].map(([k,[src,n]])=>`<div class="set">${img(src)}<span>${esc(k)}</span><b>×${n}</b></div>`).join('')
+}
+function substatPanel(b){
+ const {p,c,total,label}=b
+ return `<button class="scorecard" data-info><span class="pct">${total==null?'—':fmt(total)}</span><span class="grade">${total==null?'':grade(total)}</span><small>Average piece score</small></button>
+ <div class="setlist">${sets(c)}</div>
+ <label class="picker"><span>Weights</span><select id="preset">${['Auto',...Object.keys(presets),'Custom'].map(x=>'<option '+(label===x?'selected':'')+'>'+x+'</option>').join('')}</select></label>
+ <div class="weights">${weightList(b)}</div>
+ <div class="row"><button data-weights>Edit weights</button><button data-info>How grades work</button></div>`
 }
 function showcase(b){
- const {p,c,key,total,label}=b,lead=mode==='dps'&&leadEdit(key),w=loadout(b).weapon
- 
- return `<div class="roster">${p.chars.map((x,i)=>`<button class="avatar ${x===c?'selected':''}" data-char="${i}" aria-label="${esc(x.name)}" title="${esc(x.name)} · ${x.rank} · ${esc(x.weapon?.[1]||'Unequipped')}">${img(x.icon)}<small>${x.rank}</small></button>`).join('')}</div>
- <div class="toolbar"><span>${esc(p.name)} <small>· ${p.uid} · ${p.chars.length} saved</small></span>${modeBar()}<button class="setup" data-edit>Edit team & gear</button></div>
- <div class="layout">
- <aside><div class="rail">${Object.entries(profiles).map(([id,x])=>`<button class="avatar ${x===p?'selected':''}" data-profile="${id}" title="${esc(x.name)} · ${games[x.game]} · ${x.uid}">${img(x.chars.find(h=>h.id===selection[id]).icon)}</button>`).join('')}<button class="avatar add" data-new>+</button><button class="quick blue" data-pin="${key}">${state.pinned.includes(key)?'✓ Added':'+ Compare'}</button></div></aside>
- <div class="artcol"><div class="art ${p.game}" data-unit="${c.id}">${img(c.art,'splash')}<div class="owner">${esc(c.origin||'UID')} · ${c.seen&&c.seen<p.fetched?'Saved '+new Date(c.seen*1000).toLocaleDateString():esc(games[p.game])}</div></div>
- <div class="weapon ${p.game}" data-cone="${esc(w?.[0])}">${w?img(w[0])+'<span>'+esc(w[2]+' · '+w[1]+' · Lv'+w[3])+'</span>':'Unequipped'}</div></div>
- <div class="stats"><div class="stars">${img(c.symbol)||esc(c.element)}<span>${'★'.repeat(c.stars)}</span>${img(c.path)}</div>
- <h1>${esc(c.name)}</h1>Lv${c.lv} · ${loadout(b).rank}${lead?'<div class="customNote">Custom · '+esc(w?.[1]||'No weapon')+' '+esc(w?.[2]||'')+'</div>':''}
- ${lead?'<small>Imported stats</small>':''}<div class="statlist">${c.stats.map(s=>line(s)).join('')}</div>
- ${p.game==='gi'?'<small>'+Object.keys(c.gear).length+'/5 artifacts · Base talents '+(c.member?.talents||[]).join('/')+'</small>':''}
- ${mode==='dps'?simView(b):` <button class="bigscore" data-info>${total==null?'—':fmt(total)+'% · '+grade(total)}<br>Substat score</button>
- <div class="setlist">${sets(c)}</div>
- <small>${Object.keys(c.gear).length} / ${slots[p.game].length} equipped</small>`}</div>
-  <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece details"><h3>Artifact rolls</h3>'+rollLines(c)+'</div>':''}</div>
- <aside class="controls"><div><button class="blue" data-pin="${key}">${state.pinned.includes(key)?'✓ Added':'+ Compare'}</button>${boardButton(b)}<button data-board>Compare (${state.pinned.length})</button></div>
- <div><h3>Stats <button class="hint" data-info>?</button></h3><label>Substat preset</label><select id="preset">${['Auto',...Object.keys(presets),'Custom'].map(x=>'<option '+(label===x?'selected':'')+'>'+x+'</option>').join('')}</select>
- <label>Stat weights</label>${weightList(b)}<button data-weights>⚙ Weights</button></div>
- <div><h3>Profile</h3><small>${games[p.game]}<br>${new Date(p.fetched*1000).toLocaleString()}</small><button data-refresh>Refresh</button><button data-remove>Remove</button></div>
- ${p.game==='hsr'?'<a class="external" target="_blank" href="https://fribbels.github.io/hsr-optimizer#showcase?id='+p.uid+'">Fribbels ↗</a>':''}</aside>
+ const {p,c,key}=b,lead=mode==='dps'&&leadEdit(key),w=loadout(b).weapon
+ const pinned=state.pinned.includes(key)
+ return `<div class="topbar">
+ <div class="profiles">${Object.entries(profiles).map(([id,x])=>`<button class="avatar ${x===p?'selected':''}" data-profile="${id}" title="${esc(x.name)} · ${games[x.game]} · ${x.uid}">${img(x.chars.find(h=>h.id===selection[id])?.icon)}</button>`).join('')}<button class="avatar add" data-new title="Import another UID">+</button></div>
+ <div class="roster">${p.chars.map((x,i)=>`<button class="avatar ${x===c?'selected':''}" data-char="${i}" aria-label="${esc(x.name)}" title="${esc(x.name)} · ${x.rank} · ${esc(x.weapon?.[1]||'Unequipped')}">${img(x.icon)}</button>`).join('')}</div></div>
+ <div class="toolbar"><div class="who"><b>${esc(p.name)}</b><small>${games[p.game]} · ${p.uid}</small></div>${modeBar()}<div class="actions"><button class="${pinned?'':'blue'}" data-pin="${key}">${pinned?'✓ In compare':'+ Compare'}</button><button data-refresh title="Updated ${esc(new Date(p.fetched*1000).toLocaleString())}">Refresh</button><button data-remove>Remove</button></div></div>
+ <div class="layout ${p.game}">
+ <div class="artcol"><div class="art" data-unit="${c.id}">${img(c.art,'splash')}</div>
+ <div class="weapon" data-cone="${esc(w?.[0])}">${w?img(w[0])+'<span><b>'+esc(w[1])+'</b><small>'+esc(w[2]+' · Lv'+w[3])+'</small></span>':'<span>No weapon</span>'}</div></div>
+ <div class="card statcol"><div class="namehead"><div><h1>${esc(c.name)}</h1><small>Lv${c.lv} · ${loadout(b).rank} · ${'★'.repeat(c.stars)}</small></div>${img(c.symbol)}</div>
+ ${lead?'<p class="note">Simulating '+esc(w?.[1]||'no weapon')+' '+esc(w?.[2]||'')+'. Stats below are imported.</p>':''}<div class="statlist">${c.stats.map(s=>line(s)).join('')}</div>
+ ${p.game==='gi'&&c.member?.talents?'<small class="muted">Talents '+c.member.talents.join(' / ')+'</small>':''}
+ <div class="panel">${mode==='dps'?simView(b):substatPanel(b)}</div></div>
+ <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece rolls"><div class="piecehead"><span>Roll count</span></div>'+rollLines(c)+'</div>':''}</div>
  </div>`
 }
 function rollLines(c){
@@ -100,18 +102,16 @@ function rollLines(c){
  return Object.entries(rolls).sort((a,b)=>b[1]-a[1]).map(x=>line(x)).join('')
 }
 function weightList(b){
- if(b.label==='Auto'&&!Object.values(b.weights).some(Boolean))return result(b)?'No automatic weights available. Choose a preset.':'Calculating weights…'
- return (b.label==='Auto'?'<small>'+(b.p.game==='gi'?'Measured on the 100% build':'Fribbels character weights')+'</small>':'')+Object.entries(b.weights).filter(x=>x[1]).map(([k,v])=>'<div class="weight">'+k+'<b>'+v+'</b></div>').join('')
+ if(b.label==='Auto'&&!Object.values(b.weights).some(Boolean))return '<small class="muted">'+(result(b)?'No automatic weights. Choose a preset.':'Measuring weights…')+'</small>'
+ return (b.label==='Auto'?'<small class="muted">'+(b.p.game==='gi'?'Measured on the 100% build':'Fribbels character weights')+'</small>':'')+Object.entries(b.weights).filter(x=>x[1]).sort((x,y)=>y[1]-x[1]).map(([k,v])=>'<div class="weight"><span>'+esc(k)+'</span><b>'+v+'</b></div>').join('')
 }
 function board(){
  const list=ranking()
- return `<section class="board"><h1>Build comparison</h1> ${modeBar()}<p>${mode==='dps'?'Places are within each game among pinned builds. Each character has its own reference. Close scores with overlapping ranges may change order. Scores do not measure farming time. Genshin uses the default team for each lead. Team previews stay in Showcase. Star Rail uses damage per combo. <button data-scale>Scoring and grades</button>':'Ranked by average substat score. Different weights can change the ranking. <button data-info>How it works</button>'}</p>
- ${list.length?'<button class="blue download" data-save>Export PNG</button>':''}<div class="cards">${list.map((b,i)=>`<article>${mode==='dps'&&result(b)?.score!=null?'<span class="place">'+b.p.game.toUpperCase()+' #'+(1+list.filter(x=>x.p.game===b.p.game&&result(x)?.score!=null&&+fmt(result(x).score)>+fmt(result(b).score)).length)+'</span>':''}<button class="remove" data-pin="${b.key}" aria-label="Unpin">×</button><button class="avatar" data-open="${b.key}">${img(b.c.icon)}</button>
- <h2>${esc(b.c.name)}</h2>${esc(b.p.name)} · ${b.p.uid}<p>${games[b.p.game]} · Lv${b.c.lv} · ${loadout(b).rank} · ${loadout(b).weapon?.[2]||'—'}<br>${esc(loadout(b).name)}</p>
- ${mode==='dps'?simView(b,true):`<h2 class="gold">${b.total==null?'Unscored':fmt(b.total)+'% · '+grade(b.total)}</h2>
- ${slots[b.p.game].map((slot,j)=>line([slot,b.c.gear[j]?scoreText(b.scores[j],b.ratings[j]):'Empty'])).join('')}
- <h3>${b.label}</h3>${weightList(b)}`}${boardButton(b)}<button data-open="${b.key}">View build</button></article>`).join('')}
- <article class="empty"><button data-new>+ Import another UID</button><button data-home>Choose character</button></article></div></section>`
+ return `<section class="board"><div class="toolbar"><div class="who"><b>Compare</b><small>${list.length} build${list.length===1?'':'s'}</small></div>${modeBar()}<div class="actions">${list.length?'<button data-save>Export PNG</button>':''}<button data-scale>How scores work</button></div></div>
+ <div class="cards">${list.map(b=>`<article class="card"><button class="remove" data-pin="${b.key}" aria-label="Remove from compare">×</button><div class="cardhead"><button class="avatar" data-open="${b.key}">${img(b.c.icon)}</button><div><h2>${esc(b.c.name)}</h2><small>${esc(b.p.name)} · ${games[b.p.game]} · ${loadout(b).rank} · ${esc(loadout(b).weapon?.[2]||'—')}</small></div></div>
+ ${mode==='dps'?simView(b,true):`<button class="scorecard" data-info><span class="pct">${b.total==null?'—':fmt(b.total)}</span><span class="grade">${b.total==null?'':grade(b.total)}</span><small>Average piece score</small></button>
+ ${slots[b.p.game].map((slot,j)=>line([slot,b.c.gear[j]?scoreText(b.scores[j],b.ratings[j]):'Empty'])).join('')}`}</article>`).join('')}
+ <article class="card empty"><p>Add builds with <b>+ Compare</b> on a character.</p><button data-home>Back to showcase</button></article></div></section>`
 }
 function selectTeam(key,choice){
  const b=build(key)
@@ -119,7 +119,6 @@ function selectTeam(key,choice){
   const lead=requestFor(b).edit?.lead
   if(lead){state.leads??={};state.leads[key]=lead}
   else delete state.leads?.[key]
-  if(choice===result(b)?.choice)choice=''
  }
  delete state.edits?.[key]
  state.teams??={}
@@ -133,7 +132,6 @@ function render(){
  $('compare').textContent='Compare'+(state.pinned.length?' · '+state.pinned.length:'')
  const lastScroll=document.querySelector('.roster')?.scrollLeft||0
  $('screen').innerHTML=comparing?board():state.pid?showcase(build(current())):'<p>Enter a UID above to load a public character showcase.</p>'
- updateRankPreviews()
  const strip=document.querySelector('.roster')
  if(strip){strip.scrollLeft=lastScroll;const a=strip.querySelector('.selected');if(a&&(a.offsetLeft+a.offsetWidth>strip.clientWidth+lastScroll||a.offsetLeft<lastScroll))strip.scrollLeft=a.offsetLeft-strip.clientWidth/2}
  if(state.pid)(comparing?state.pinned:[current()]).forEach(k=>{
@@ -171,9 +169,7 @@ $('compare').onclick=()=>{comparing=true;render()}
 $('screen').onclick=e=>{
  const d=e.target.closest('button')?.dataset
  if(!d)return
- if(d.live)return openBoards(build(d.live))
  if('edit'in d)return teamEditor(build(current())).catch(e=>$('notice').textContent=e.message)
- if('defaultteam'in d)return selectTeam(current(),'')
  if(d.role)return roleView(build(current()),d.role)
  if('reset'in d){delete state.leads?.[current()];delete state.edits?.[current()];delete state.teams?.[current()];sims.clear();return render()}
  if('scale'in d)return explain()
@@ -197,7 +193,7 @@ $('screen').onclick=e=>{
  post('/forget/'+profiles[id].game+'/'+profiles[id].uid,{}).catch(e=>$('notice').textContent=e.message)
  for(const map of [state.edits,state.teams,state.leads])for(const key of Object.keys(map||{}))if(key.startsWith(id+':'))delete map[key]
  sims.clear()
- delete profiles[id];delete selection[id];delete state.studyIds?.[id];delete state.autoBoards?.[id];clearRanks(id)
+ delete profiles[id];delete selection[id];delete state.studyIds?.[id];delete state.autoBoards?.[id]
  for(const k in prefs)if(k.startsWith(id+':'))delete prefs[k]
  state.pinned=state.pinned.filter(k=>!k.startsWith(id+':'))
  state.pid=Object.keys(profiles)[0]
@@ -214,7 +210,15 @@ async function restore(){
  }
  if(state.pid)activate(state.pid)
 }
-if(state.pid)restore()
+// Open a profile from a link: /?game=gi&uid=123456789&char=Raiden%20Shogun
+const query=new URLSearchParams(location.search)
+if(/^[0-9]{9,10}$/.test(query.get('uid')||'')){
+ $('game').value=query.get('game')==='gi'?'gi':'hsr';$('uid').value=query.get('uid')
+ load().then(()=>{
+  const p=profiles[$('game').value+$('uid').value],c=p?.chars.find(x=>x.name===query.get('char'))
+  if(c){selection[state.pid]=c.id;render()}
+ })
+}else if(state.pid)restore()
 else render()
 async function exportBoard(){
  const list=ranking()
@@ -266,5 +270,4 @@ async function exportBoard(){
  $('modal').querySelector('img').src=url
  $('modal').querySelector('a').href=url
 }
-$('rarity').onclick=openRarity
 library.then(()=>{if(state.pid)render()})
