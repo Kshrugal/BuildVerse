@@ -28,7 +28,7 @@ async function simulate(b){
  if((comparing&&state.pinned.includes(b.key))||(!comparing&&current()===b.key))render()
 }
 function modeBar(){
- return '<div class="modes">'+[['dps','DPS Benchmark'],['sub','Substat Rolls']].map(([k,v])=>`<button data-mode="${k}" class="${mode===k?'chosen':''}">${v}</button>`).join('')+'</div>'
+ return '<div class="modes">'+[['dps','DPS benchmark'],['sub','Substat grades']].map(([k,v])=>`<button data-mode="${k}" class="${mode===k?'chosen':''}">${v}</button>`).join('')+'</div>'
 }
 const num=v=>Math.round(v).toLocaleString('en-US')
 const short=v=>fmt(v/1000)+'K'
@@ -40,7 +40,14 @@ function loadout(b){
  return {name:w.name,rank:(hsr?'E':'C')+lead.rank,weapon:[hsr?'image/light_cone_portrait/'+lead.weapon+'.png':w.icon.slice(5),w.name,(hsr?'S':'R')+lead.refine,hsr?80:lead.level]}
 }
 function simPicker(s){
- return !s?.options?.length?'':`<select aria-label="Team and rotation" id="rotation">${s.options.map(o=>`<option value="${o.id}" ${s.choice===o.id?'selected':''}>${esc(o.name||o.team.map(pretty).join(' / ')+' · C'+o.cons+' · '+o.id)}</option>`).join('')}</select>`
+ if(!s?.options?.length)return ''
+ const lead=s.actual?.lead,seen={}
+ const names=s.options.map(o=>{
+  const base=o.name||o.team.filter(k=>k!==lead).map(k=>gameData?.gi?.units[k]?.name||pretty(k)).join(' · ')+(o.cons?' · C'+o.cons:'')
+  seen[base]=(seen[base]||0)+1
+  return seen[base]>1?base+' ('+seen[base]+')':base
+ })
+ return `<label class="picker"><span>Rotation</span><select aria-label="Team and rotation" id="rotation">${s.options.map((o,i)=>`<option value="${o.id}" ${s.choice===o.id?'selected':''}>${esc(names[i])}</option>`).join('')}</select></label>`
 }
 const statNames={atk:'Flat ATK',hp:'Flat HP',def:'Flat DEF','atk%':'ATK%','hp%':'HP%','def%':'DEF%',em:'Elemental Mastery',cr:'CRIT Rate',cd:'CRIT DMG',er:'Energy Recharge',heal:'Healing Bonus','phys%':'Physical DMG'}
 const statLabel=k=>statNames[k]||pretty(k.replace('%',' DMG'))
@@ -75,37 +82,43 @@ function diagnostics(b,s){
   return '<tr><td>'+esc(gameData.gi.units[r.unit]?.name||pretty(r.unit))+'</td><td>'+num(r.dps)+'</td><td>'+r.field.toFixed(1)+'s</td><td>'+r.skills.toFixed(1)+'</td><td>'+r.bursts.toFixed(1)+'</td></tr>'+
    (waits.length?'<tr><td colspan="5" class="delay">Waits · '+esc(waits.join(' · '))+'</td></tr>':'')
  }).join('')
- return '<h3>Equipped build</h3>'+gearNotes(b,s)+
+ return gearNotes(b,s)+'<details><summary>Team damage and field time</summary>'+
   (s.growth?'<p>The leveling preview keeps your artifact rarity, sets and substats. It excludes future substat upgrades.</p>':'')+
  '<p>'+fmt(100*a.damage/a.teamDamage)+'% of team damage over '+fmt(a.duration)+'s. Counts and times are averages per run.</p>'+
-  '<table class="timing"><thead><tr><th>Character</th><th>DPS</th><th>Field</th><th>Skills</th><th>Bursts</th></tr></thead><tbody>'+timing+'</tbody></table>'+
-  partyImpact(s)+'<h3>Which stats help this build?</h3><p>Estimated personal DPS gain from adding three maximum rolls of one stat to your current gear. Each test uses the same 96 seeds. Small differences can be noise. Healing and shields are excluded.</p>'+
+  '<table class="timing"><thead><tr><th>Character</th><th>DPS</th><th>Field</th><th>Skills</th><th>Bursts</th></tr></thead><tbody>'+timing+'</tbody></table></details>'+
+  '<details><summary>Party output vs the 100% build</summary>'+partyImpact(s)+'</details><details><summary>Which stats help this build?</summary><p>Estimated personal DPS gain from adding three maximum rolls of one stat to your current gear. Each test uses the same 96 seeds. Small differences can be noise. Healing and shields are excluded.</p>'+
   best.map(([k,v])=>'<div class="gain"><span>'+statLabel(k)+'</span><meter min="0" max="'+(best[0][1]||1)+'" value="'+v+'"></meter><b>'+(v>0?'+'+(100*v).toFixed(2)+'%':'No gain')+'</b></div>').join('')+
-  '<p>Auto weights use a common reference build so a stat you already capped can still earn gear credit.</p>'
+  '<p>These gains use your current gear, so stats you have capped show little gain. Piece grades use weights measured on the 100% build instead.</p></details>'
 }
 function simView(b,compact=false){return simulationPanel(b,result(b),compact)}
+function scoreLabel(s){
+ if(s.score==null)return s.unranked?.startsWith('Below')?'Below 0%':'Unranked'
+ return fmt(s.score)+'%'
+}
+function gradeLabel(s){return s.score==null?'':s.grade==='?'?'Below F':s.grade}
+function teamIcons(b,s){
+ const hsr=b.p.game==='hsr'
+ if(hsr)return s.team.map(t=>`<div class="member" title="${esc(t.name+' E'+t.characterEidolon+' · '+t.cone+' S'+t.lightConeSuperimposition)}"><img src="/game/icon/avatar/${t.characterId}.webp" alt="${esc(t.name)}"><small>E${t.characterEidolon}</small></div>`).join('')
+ return s.team.map((k,i)=>{
+  if(k===s.actual.lead)return ''
+  const m=s.actual.members.find(m=>m.unit===k),w=gameData.gi.weapons[m?.weapon]
+  return `<div class="member" title="${esc((gameData.gi.units[k]?.name||pretty(k))+' C'+(m?.rank??0)+' · '+(w?.name||m?.weapon||'')+' R'+(m?.refine??1))}">${img(s.icons[i])}<small>C${m?.rank??0}</small></div>`
+ }).join('')
+}
 function simulationPanel(b,s,compact){
  const hsr=b.p.game==='hsr'
- if(!s)return '<div class="loading">'+(hsr?'Running Fribbels':'Searching artifact builds with gcsim')+'…</div>'
- if(s.error)return '<p class="error">'+esc(s.error)+'</p>'+(compact?'':roleButtons(s)+simPicker(s)+'<button class="detailsBtn" data-edit>Team setup</button><button class="detailsBtn" data-reset>Restore preset</button>')
- const score=s.score==null?(s.unranked?.startsWith('Below')?'Below baseline':'Unranked'):fmt(s.score)+'% · '+(s.grade==='?'?'Below F':s.grade)
- if(compact)return `<h2 class="gold">${score}</h2><div>${hsr?'Combo DMG · '+short(s.damage):'Personal DPS · '+num(s.actual.damage)}</div>
- <div>100% reference · ${hsr?short(s.benchmark):num(s.benchmark)+' DPS'}</div>
- <small>0% baseline · ${hsr?short(s.baseline):num(s.baseline)+' DPS'}</small>
- <p>${fmt(s.ratio)}% of reference damage${hsr?'':'<br>Team DPS · '+num(s.actual.teamDamage)}</p>
- ${s.unranked?'<p class="warn">'+esc(s.unranked)+'</p>':hsr?'':'<small>95% range · '+rangeText(s)+'</small><br>'+ (s.warnings?.length?'<small class=warn>Cooldown warnings · see details</small><br>':'')}${gradeNote(s)}${!hsr&&s.unranked?gearNotes(b,s):''}<small>${s.team.map(t=>esc(t.name||gameData.gi.units[t]?.name||pretty(t))).join(' · ')}</small><button data-breakdown="${b.key}">Simulation details</button>`
- const team=hsr?s.team.map(t=>`<div class="member" title="${esc(t.name+' · '+t.cone)}"><img src="/game/icon/avatar/${t.characterId}.webp" alt="${esc(t.name)}"><small>E${t.characterEidolon}</small><img class="cone" src="/game/icon/light_cone/${t.lightCone}.webp" alt="${esc(t.cone)}"><small>S${t.lightConeSuperimposition}</small></div>`).join(''):s.team.map((k,i)=>{
- const m=s.actual.members.find(m=>m.unit===k),w=gameData.gi.weapons[m?.weapon]
- return `<div class="member" title="${esc((gameData.gi.units[k]?.name||k)+' · '+(w?.name||m?.weapon))}">${img(s.icons[i])}<small>C${m?.rank??0}</small>${w?img(w.icon.slice(5),'cone'):''}<small>R${m?.refine??1}</small></div>`
- }).join('')
- const stats=hsr?Object.entries(s.stats).map(([k,v])=>line([k+' ↑',k==='ATK'?Math.floor(v):k==='SPD'?fmt(v):fmt(100*v)+'%'])).join(''):[['Team DPS',num(s.actual.teamDamage)],['Reference DPS',num(s.reference.damage)],['Duration',fmt(s.actual.duration)+'s'],['Trials',num(s.actual.n)],['95% range',rangeText(s)]].map(x=>line(x)).join('')
- return `${line(hsr?['Combo DMG',short(s.damage)]:['Personal DPS',num(s.actual.damage)])}
- <button class="bigscore" data-breakdown="${b.key}">${score}<br>DPS benchmark</button>${(s.notes||[]).map(n=>'<small class="warn">'+esc(n)+'</small>').join('')}
- <small>${fmt(s.ratio)}% of reference damage</small>
- ${s.unranked?'<p class="error">'+esc(s.unranked)+'</p>':''}
- ${hsr?'':gearNotes(b,s)}
- <div class="party ${b.p.game}">${team}</div>${state.edits?.[b.key]?.actions?'<small>Custom rotation · 90s</small>':''}${simPicker(s)}<button class="editTeam"  data-edit>${state.edits?.[b.key]?'Edit custom team':'Edit team & gear'}</button>
- ${!hsr&&!state.edits?.[b.key]?.actions&&s.presetCons>+loadout(b).rank.slice(1)?'<p class="error">Rotation written for C'+s.presetCons+'. Check that your character can perform it.</p>':''}<div class="combat">Combat Stats</div>${stats}<button class="detailsBtn" data-breakdown="${b.key}">Simulation details</button>${roleButtons(s)}`
+ if(!s)return '<div class="scorecard loading"><span class="pct">…</span><small>'+(hsr?'Running Fribbels':'Simulating with gcsim')+'</small></div>'
+ if(s.error)return '<p class="error">'+esc(s.error)+'</p>'+(compact?'':'<div class="row">'+simPicker(s)+'</div><div class="row"><button data-edit>Edit team</button><button data-reset>Restore preset</button></div>')
+ const own=hsr?['Combo DMG',short(s.damage)]:['Personal DPS',num(s.actual.damage)]
+ const ref=['100% reference',hsr?short(s.benchmark):num(s.benchmark)]
+ const card=`<button class="scorecard" data-breakdown="${b.key}" title="Open the benchmark details"><span class="pct">${scoreLabel(s)}</span><span class="grade">${gradeLabel(s)}</span><small>DPS benchmark</small></button>`
+ const notes=(s.unranked?'<p class="warn">'+esc(s.unranked)+'</p>':'')+(s.notes||[]).map(n=>'<p class="note">'+esc(n)+'</p>').join('')
+ if(compact)return card+line(own)+line(ref)+notes+'<div class="party">'+teamIcons(b,s)+'</div>'
+ const consWarn=!hsr&&!state.edits?.[b.key]?.actions&&s.presetCons>+loadout(b).rank.slice(1)?'<p class="warn">Rotation written for C'+s.presetCons+'.</p>':''
+ return `${card}${line(own)}${line(ref)}${notes}${consWarn}${hsr?'':gearNotes(b,s)}
+ <div class="team"><span>Team</span><div class="party">${teamIcons(b,s)}</div></div>
+ ${state.edits?.[b.key]?.actions?'<p class="note">Custom 90s rotation</p>':simPicker(s)}
+ <div class="row"><button data-edit>Edit team</button><button data-breakdown="${b.key}">Details</button></div>${roleButtons(s)}`
 }
 function breakdown(key){
  const b=build(key),s=result(b),hsr=b.p.game==='hsr'
@@ -160,7 +173,7 @@ function partyImpact(s){
   const diff=x.mean-y.mean,margin=1.96*Math.hypot(x.sd/Math.sqrt(a.n),y.sd/Math.sqrt(r.n))
   return '<tr><td>'+label+'</td><td>'+num(x.mean)+'</td><td>'+num(y.mean)+'</td><td>'+(diff>0?'+':'')+num(diff)+' ± '+Math.ceil(margin)+'</td></tr>'
  }).join('')
- return '<h3>Impact of the lead’s gear</h3><table class="timing"><thead><tr><th>Party total</th><th>Equipped</th><th>100% gear</th><th>Change</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+ return '<table class="timing"><thead><tr><th>Party total</th><th>Equipped</th><th>100% gear</th><th>Change</th></tr></thead><tbody>'+rows+'</tbody></table>'+
  '<p>Only the lead’s artifacts change. The reference optimizes personal damage. Healing and time-averaged normalized shields include all teammates. Changes show approximate 95% sampling margins per metric.</p>'
 }
 function impactText(s){
