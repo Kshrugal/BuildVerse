@@ -16,11 +16,11 @@ The benchmark always uses the team in the card.
 
 - **Rotation** lists the Fribbels team presets (Star Rail) or gcsim rotations (Genshin) for the character. Picking one reruns the benchmark.
 - **Edit team** changes teammates, their constellations or eidolons and their weapons, and the lead's weapon. **Use account builds** loads teammates from your imported roster.
-- In Genshin you can also write a custom 90-second rotation. The references use the same actions, so the score still measures your gear.
+- In Genshin, swapping teammates picks a gcsim preset written for those four characters. If none exists, a standard skill and burst loop is used. You can also write your own 90-second rotation. The references always use the same team and actions, so the score still measures your gear, like a custom team in Fribbels.
 
 The 0%, 100% and 200% references always run with your team, so a stronger team raises your damage and the references together. **Details** shows the teammate impact: how much your lead's damage changes with the preset's teammates.
 
-A Genshin build is unranked when gcsim reports energy or cooldown problems with the rotation, when the rotation needs a higher constellation than your character has, or when an artifact is missing. Try another rotation.
+Energy or cooldown waits reported by gcsim, and presets written for a higher constellation, show as notes under the score: they affect your build and the references alike. A Genshin build is only unranked when an artifact is missing, the sampling range is too wide, or the references overlap. The card says which in one line.
 
 ## Details
 
@@ -41,5 +41,5 @@ Notes under the score point out unfinished artifacts, such as a circlet at +16.
 ## Troubleshooting
 
 - **No characters.** Turn on the character showcase and show character details in game, then click **Refresh**. Enka and Mihomo can take a few minutes to update.
-- **Character not supported.** gcsim has no rotation for some Genshin characters. Use **Edit team** and write a custom rotation.
+- **Character not supported.** gcsim has no preset for some Genshin characters. Use **Edit team** to pick teammates. A standard rotation is used, or write your own.
 - **Slow first score.** Genshin searches the reference builds with gcsim, which takes about 10 to 20 seconds. Results are cached while the app runs.

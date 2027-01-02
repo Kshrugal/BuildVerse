@@ -134,14 +134,27 @@ def gi(c,raw,choice,edit=None):
     name,base,gear=gi_build(c,raw)
     edit=edit or {}
     group=templates[name]
+    auto=False
     if not group:
-        if not edit.get('actions'):raise Unsupported('Set up a custom rotation for '+name+' in Edit team & gear.')
+        if not edit.get('members'):raise Unsupported('No gcsim preset for '+name+'. Pick teammates in Edit team to score with a standard rotation.')
+        if not edit.get('actions'):edit,auto=dict(edit,actions=DEFAULT_ACTIONS),True
         group=[(0,'manual',[row['unit'] for row in edit['members']],base+gear)]
     def preset_cons(data,unit=name):
         m=re.search(r'(?im)^\s*'+unit+r'\s+char[^;]*?cons\s*=\s*(\d+)',data)
         return int(m[1]) if m else 0
     user_cons=edit['lead']['rank'] if 'lead' in edit else (edit['members'][0]['rank'] if edit else int(c['rank'][1:]))
     group=sorted(group,key=lambda row:(preset_cons(row[3])>user_cons,row[0]!=0,abs(preset_cons(row[3])-user_cons)))
+    if edit.get('members') and not edit.get('actions'):
+        units={row['unit'] for row in edit['members']}
+        same=[row for row in group if set(row[2])==units]
+        if same:
+            # An edited team that matches another preset reuses that rotation.
+            if choice not in {row[1] for row in same}:choice=same[0][1]
+        else:
+            # No preset was written for this team. Fall back to a generic
+            # skill/burst loop so the references still share one rotation.
+            edit=dict(edit,actions=DEFAULT_ACTIONS)
+            auto=True
     options=[dict(id=t,team=team,cons=preset_cons(cfg),requirements={k:preset_cons(cfg,k) for k in team}) for _,t,team,cfg in group]
     def portraits(names):
         return [roster.get(k,{}).get('icon_name') for k in names]
@@ -189,10 +202,15 @@ def gi(c,raw,choice,edit=None):
             # benchmark measures the build under whatever team is selected.
             reason=None
             notes=[]
-            if edit.get('actions'):
+            if auto:
+                notes.append('No preset rotation for this team. A standard skill and burst loop is used for the build and all references.')
+            elif edit.get('actions'):
                 notes.append('Custom rotation. The references use the same actions.')
             elif preset_cons(data)>a['build'].get('cons',0):
-                reason='Rotation assumes a higher constellation. Choose a compatible preset.'
+                notes.append('This rotation was written for C'+str(preset_cons(data))+'. The references use your constellation.')
+            waits=[w for w in bench.get('warnings') or [] if w in WAIT_NOTES]
+            if waits:
+                notes.append('gcsim: '+', '.join(WAIT_NOTES[w] for w in waits)+'. This affects the build and references alike.')
             if edit.get('members') and not edit.get('actions') and any(row['rank']<preset_cons(data,row['unit']) for row in edit['members'][1:]):
                 notes.append('A teammate is below the constellation this rotation was written for.')
             if len(c['gear'])<5:
@@ -200,12 +218,17 @@ def gi(c,raw,choice,edit=None):
             bench['notes']=notes
             if reason:bench['unranked']=reason
             benchmark.guard(bench,reason)
-            return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options)
+            return dict(actual=a,**bench,presetCons=preset_cons(data),icons=portraits(team),team=team,choice=t,options=options,autoRotation=auto or None)
         except (Unsupported,subprocess.TimeoutExpired,StopIteration,KeyError) as err:
             if isinstance(err,subprocess.TimeoutExpired):raise
             if edit or choice or index>=2:
                 return dict(error=str(err) or 'This rotation could not be simulated.',options=options,choice=t)
     raise Unsupported('No matching simulation preset.')
+
+DEFAULT_ACTIONS='2 skill, burst; 3 skill, burst; 4 skill, burst; 1 skill, burst, attack:4'
+WAIT_NOTES=dict(insufficient_energy='some bursts wait for energy',insufficient_stamina='some actions wait for stamina',
+    swap_cd='some swaps wait on cooldown',skill_cd='some skills wait on cooldown',burst_cd='some bursts wait on cooldown',
+    dash_cd='some dashes wait on cooldown',target_overlap='targets overlap')
 
 def custom_gi(name,base,clean,team,edit):
     if 'lead' in edit:rows=[edit['lead']]
@@ -254,7 +277,7 @@ def custom_gi(name,base,clean,team,edit):
         if not any(line.startswith(name+' ') for line in seq):raise Unsupported('Include an action for the lead in slot 1.')
         clean+='active '+seq[0].split()[0]+';\nwhile 1 {\n'+'\n'.join(seq)+'\n}\n'
     else:
-        if teammates!=names[1:]:raise Unsupported('Choose a custom rotation for the new team.')
+        if set(teammates)!=set(names[1:]):raise Unsupported('Choose a custom rotation for the new team.')
         for row in rows[1:]:
             unit=row['unit']
             if row.get('source'):
