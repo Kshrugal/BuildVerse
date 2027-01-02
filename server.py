@@ -1,3 +1,4 @@
+import leaderboards
 import farming
 import json, re, time, subprocess, threading, webbrowser, sys
 from pathlib import Path
@@ -165,10 +166,16 @@ class Handler(BaseHTTPRequestHandler):
             size=int(self.headers['Content-Length'])
             if not 0<size<=32*1024*1024:return self.send_error(413)
             data=json.loads(self.rfile.read(size))
-            m=re.fullmatch(r'/(simulate|import|forget|farm)/(hsr|gi)/([0-9]{9,10})',self.path)
+            m=re.fullmatch(r'/(simulate|import|forget|farm|boards)/(hsr|gi)/([0-9]{9,10})',self.path)
             if not m:return self.send_error(404)
             action,game,uid=m.groups()
-            if action=='farm':
+            if action=='boards':
+                p=read_account(game,uid)
+                c=next((x for x in (p or {}).get('chars',[]) if x['id']==data['cid'] and x.get('origin')=='UID'),None)
+                if not c:raise ValueError('Import a public UID build first.')
+                unit=c['member']['unit'] if game=='hsr' else c['id']
+                out=leaderboards.lookup(game,uid,unit,accounts.catalogs['hsr']['units'],data.get('payload'))
+            elif action=='farm':
                 data0=simulation(game,uid,data['cid'],'')
                 if 'error' in data0:raise ValueError(data0['error'])
                 c=data0['character']
@@ -188,6 +195,7 @@ class Handler(BaseHTTPRequestHandler):
                     profiles.pop(game+uid,None)
                     if action=='forget':
                         saved(game,uid).unlink(missing_ok=True)
+                        leaderboards.forget(game,uid)
                         simulate.cache_clear()
                         out={}
                     else:
@@ -216,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=json.dumps(public(read_account(*m.groups()) or {})).encode()
             elif path=='/catalog':
                 body=json.dumps(dict(**accounts.catalogs,grades=benchmark.grades,hsrWeights=json.loads((root/"hsr-weights.json").read_text()))).encode()
-            elif path in ['/','/editor.js','/rarity.js','/glass.css','/app.js','/style.css','/score.js','/combat.js']:
+            elif path in ['/','/editor.js','/rarity.js','/boards.js','/glass.css','/app.js','/style.css','/score.js','/combat.js']:
                 path=path if path!='/' else '/index.html'
                 kind={'html':'text/html','js':'text/javascript','css':'text/css'}[path.split('.')[-1]]+'; charset=utf-8'
                 body=(root/'public'/path[1:]).read_bytes()
