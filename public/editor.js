@@ -36,7 +36,7 @@ function compatibleRotation(options,rows){
   rows.every(r=>r.rank>=(o.requirements?.[r.unit]??0)))
 }
 async function teamEditor(b){
- const s=separateTeam(b)?teamResult(b):result(b),hsr=b.p.game==='hsr',cat=(await library)[b.p.game],edit=state.edits?.[b.key]
+ const s=result(b),hsr=b.p.game==='hsr',cat=(await library)[b.p.game],edit=state.edits?.[b.key]
  const owned=Object.values(s?.account||Object.fromEntries(b.p.chars.filter(c=>c.member).map(c=>[c.id,c.member])))
  const account=k=>owned.find(m=>m.unit===k)
  const lead=b.c.member||s?.account?.[b.c.id]||s?.members?.[0]
@@ -61,7 +61,7 @@ async function teamEditor(b){
  }
  const portrait=x=>x?`<img src="${esc(x.icon)}" alt="" onerror="this.style.visibility='hidden'">`:'<span></span>'
  function draw(){
- $('modal').innerHTML=`<h2>Team setup</h2><p>Changes apply to the simulator. Your imported builds stay intact.${hsr?'':' The lead’s weapon and constellation affect both scores. Teammates and actions affect the team preview only.'}</p>
+ $('modal').innerHTML=`<h2>Team setup</h2><p>Changes apply to the simulator. Your imported builds stay intact.${hsr?'':' The benchmark uses the team and rotation you pick here. The 0%, 100% and 200% references use the same team, so the score still measures your gear.'}</p>
  <div class="groupTools"><button id="useAll">Use account builds</button><button id="resetTeam">Restore preset</button></div>
  ${rows.map((r,i)=>{
  const unit=cat.units[r.unit],w=cat.weapons[r.weapon],own=account(r.unit)
@@ -74,7 +74,7 @@ async function teamEditor(b){
  ${hsr?'':`<label class="level">Weapon level <input type="number" min="1" max="90" data-value="level" value="${r.level||90}"></label>`}
  <small>${!hsr&&i?(r.owned?'Account artifacts and talents':manual?'Sample build for this character':'Preset artifacts and talents'):i?'Fribbels teammate assumptions':'Imported gear'}${own?.talents?.length&&(!i||r.owned)?' · '+(hsr?'Traces ':'Talents ')+own.talents.join(' / '):''}</small></div>`
  }).join('')}
- ${hsr?'<p>Fribbels uses max-level characters, traces and light cones. Teammate relic stats follow its combat model.</p>':`<label class="manual"><input type="checkbox" id="manual" ${manual?'checked':''}> Custom 90-second rotation · unranked preview</label>${manual?`<p>Use 1 for the lead and 2–4 for teammates. Separate steps with semicolons. Adjust the sample sequence to suit this team. The script repeats against one level 100 target.</p><textarea id="actions" maxlength="500">${esc(script)}</textarea>`:'<p>Uses the selected gcsim rotation. Swapping characters starts a custom action sequence.</p>'}`}
+ ${hsr?'<p>Fribbels uses max-level characters, traces and light cones. Teammate relic stats follow its combat model.</p>':`<label class="manual"><input type="checkbox" id="manual" ${manual?'checked':''}> Custom 90-second rotation</label>${manual?`<p>Use 1 for the lead and 2–4 for teammates. Separate steps with semicolons. Adjust the sample sequence to suit this team. The script repeats against one level 100 target.</p><textarea id="actions" maxlength="500">${esc(script)}</textarea>`:'<p>Uses the selected gcsim rotation. Swapping characters starts a custom action sequence.</p>'}`}
  ${!hsr&&manual&&compatibleRotation(s?.options,rows)?'<button id="useRotation">Simulate with matching preset rotation</button>':''}
  <div class="applybar"><span id="editError"></span><button class="blue" id="applyTeam">Simulate team</button></div>`
  }
