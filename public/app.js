@@ -79,22 +79,52 @@ function substatPanel(b){
  <div class="weights">${weightList(b)}</div>
  <div class="row"><button data-weights>Edit weights</button><button data-info>How grades work</button></div>`
 }
+const elementColors={Electro:'167 110 255',Pyro:'255 110 80',Hydro:'70 150 255',Cryo:'140 215 240',Anemo:'90 215 180',Geo:'240 185 70',Dendro:'140 205 80',Physical:'200 200 210',Fire:'255 110 80',Ice:'140 215 240',Lightning:'190 110 255',Wind:'90 215 180',Quantum:'120 110 240',Imaginary:'245 215 90'}
+const artKey=b=>b.p.game+':'+b.c.id
+function portrait(b){
+ const {p,c}=b,fan=state.art?.[artKey(b)]
+ const src=fan?'<img class="splash fan" alt="" referrerpolicy="no-referrer" data-official="/img/'+esc(c.art)+'" src="'+esc(fan.url)+'" onerror="this.onerror=null;this.src=this.dataset.official">':img(c.art,'splash')
+ return `<div class="art" data-unit="${c.id}">${src}
+ <button class="artedit" data-art title="Use credited fan art">Art</button>
+ <div class="arttags"><span class="tag">${esc(p.name)} · ${p.uid}</span><span class="tag">${fan?'Art by '+esc(fan.artist):'Official art · HoYoverse'}</span></div></div>`
+}
+function weaponCard(b){
+ const w=loadout(b).weapon,hsr=b.p.game==='hsr'
+ if(!w)return '<div class="weapon"><span>No weapon</span></div>'
+ // Star Rail light cones have tall official art; Genshin uses the weapon's wish art when Enka has it.
+ const art=hsr?img(w[0],'conebg'):w[0]?.startsWith('UI_EquipIcon')?img(w[0].replace('UI_EquipIcon','UI_Gacha_EquipIcon'),'conebg'):''
+ return `<div class="weapon banner" data-cone="${esc(w[0])}">${art}<div class="conetag">${hsr?'':img(w[0])}<span><b>${esc(w[1])}</b><small>${esc(w[2]+' · Lv'+w[3])}</small></span></div></div>`
+}
+function header(b){
+ const {p,c}=b
+ const elem=c.symbol?img(c.symbol,'elem'):'<span class="elemchip" style="--el:'+(elementColors[c.element]||'200 200 210')+'">'+esc(c.element||'')+'</span>'
+ return `<div class="charhead">${elem}<span class="stars">${'★'.repeat(c.stars)}</span>${c.path?img(c.path,'elem'):'<span class="elemspacer"></span>'}</div>
+ <h1>${esc(c.name)}</h1><div class="lvl">Lv ${c.lv} · ${loadout(b).rank}</div>`
+}
+function ruler(b){
+ const s=result(b)
+ if(!s||s.score==null)return ''
+ const pos=v=>Math.max(0,Math.min(100,v/2))
+ const ticks=[[0,'0%'],[40,'F'],[60,'C'],[80,'A'],[90,'S'],[100,'SS'],[113,'SSS'],[130,'WTF'],[150,''],[200,'200%']]
+ return `<section class="card ruler"><div class="rulerhead"><b>DPS benchmark scale</b><small>0% main stats only · 100% eight useful rolls per piece at 80% quality · 200% every roll perfect</small></div>
+ <div class="bar"><div class="fill"></div>${ticks.map(([v,l])=>`<span class="tick" style="left:${pos(v)}%"><i></i><small>${l}</small></span>`).join('')}<span class="marker" style="left:${pos(s.score)}%"><b>${fmt(s.score)}% · ${gradeLabel(s)}</b></span></div></section>`
+}
 function showcase(b){
  const {p,c,key}=b,lead=mode==='dps'&&leadEdit(key),w=loadout(b).weapon
  const pinned=state.pinned.includes(key)
  return `<div class="topbar">
  <div class="profiles">${Object.entries(profiles).map(([id,x])=>`<button class="avatar ${x===p?'selected':''}" data-profile="${id}" title="${esc(x.name)} · ${games[x.game]} · ${x.uid}">${img(x.chars.find(h=>h.id===selection[id])?.icon)}</button>`).join('')}<button class="avatar add" data-new title="Import another UID">+</button></div>
  <div class="roster">${p.chars.map((x,i)=>`<button class="avatar ${x===c?'selected':''}" data-char="${i}" aria-label="${esc(x.name)}" title="${esc(x.name)} · ${x.rank} · ${esc(x.weapon?.[1]||'Unequipped')}">${img(x.icon)}</button>`).join('')}</div></div>
- <div class="toolbar"><div class="who"><b>${esc(p.name)}</b><small>${games[p.game]} · ${p.uid}</small></div>${modeBar()}<div class="actions"><button class="${pinned?'':'blue'}" data-pin="${key}">${pinned?'✓ In compare':'+ Compare'}</button><button data-refresh title="Updated ${esc(new Date(p.fetched*1000).toLocaleString())}">Refresh</button><button data-remove>Remove</button></div></div>
- <div class="layout ${p.game}">
- <div class="artcol"><div class="art" data-unit="${c.id}">${img(c.art,'splash')}</div>
- <div class="weapon" data-cone="${esc(w?.[0])}">${w?img(w[0])+'<span><b>'+esc(w[1])+'</b><small>'+esc(w[2]+' · Lv'+w[3])+'</small></span>':'<span>No weapon</span>'}</div></div>
- <div class="card statcol"><div class="namehead"><div><h1>${esc(c.name)}</h1><small>Lv${c.lv} · ${loadout(b).rank} · ${'★'.repeat(c.stars)}</small></div>${img(c.symbol)}</div>
+ <div class="toolbar"><div class="who"><b>${esc(p.name)}</b><small>${games[p.game]} · ${p.uid}</small></div>${modeBar()}<div class="actions"><button class="${pinned?'':'blue'}" data-pin="${key}">${pinned?'✓ In compare':'+ Compare'}</button><button data-card title="Save the showcase as an image">Save image</button><button data-refresh title="Updated ${esc(new Date(p.fetched*1000).toLocaleString())}">Refresh</button><button data-remove>Remove</button></div></div>
+ <div class="layout ${p.game}" style="--seed:${elementColors[c.element]||'79 140 255'}">
+ <div class="artcol">${portrait(b)}${weaponCard(b)}</div>
+ <div class="card statcol">${header(b)}
  ${lead?'<p class="note">Simulating '+esc(w?.[1]||'no weapon')+' '+esc(w?.[2]||'')+'. Stats below are imported.</p>':''}<div class="statlist">${c.stats.map(s=>line(s)).join('')}</div>
- ${p.game==='gi'&&c.member?.talents?'<small class="muted">Talents '+c.member.talents.join(' / ')+'</small>':''}
+ ${p.game==='gi'&&c.member?.talents?'<small class="muted talents">Talents '+c.member.talents.join(' / ')+'</small>':''}
  <div class="panel">${mode==='dps'?simView(b):substatPanel(b)}</div></div>
- <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece rolls"><div class="piecehead"><span>Roll count</span></div>'+rollLines(c)+'</div>':''}</div>
- </div>`
+ <div class="gear">${slots[p.game].map((_,i)=>gearCard(b,i)).join('')}${p.game==='gi'?'<div class="piece rolls"><div class="piecehead"><span>Roll count<small>Across all five artifacts</small></span></div><div class="subs">'+rollLines(c)+'</div></div>':''}</div>
+ </div>
+ ${mode==='dps'?ruler(b):''}`
 }
 function rollLines(c){
  const rolls={}
@@ -135,6 +165,7 @@ function render(){
  // Blurred official splash behind the page, as in the Fribbels showcase.
  const splash=!comparing&&document.querySelector('.art img')
  document.body.style.setProperty('--art',splash?'url("'+splash.getAttribute('src')+'")':'none')
+ tint()
  const strip=document.querySelector('.roster')
  if(strip){strip.scrollLeft=lastScroll;const a=strip.querySelector('.selected');if(a&&(a.offsetLeft+a.offsetWidth>strip.clientWidth+lastScroll||a.offsetLeft<lastScroll))strip.scrollLeft=a.offsetLeft-strip.clientWidth/2}
  if(state.pid)(comparing?state.pinned:[current()]).forEach(k=>{
@@ -150,6 +181,72 @@ function render(){
  if(label==='Custom'){weights();render();return}
  prefs[current()]={label,weights:presets[label]};render()
  }
+}
+
+// Showcase color from the portrait, like the Fribbels card tint. Cross-origin fan art keeps the element color.
+function tint(){
+ const im=document.querySelector('.art .splash'),layout=document.querySelector('.layout')
+ if(!im||!layout)return
+ const run=()=>{try{
+  const cv=document.createElement('canvas'),x=cv.getContext('2d',{willReadFrequently:true});cv.width=cv.height=40
+  x.drawImage(im,0,0,40,40);const d=x.getImageData(0,0,40,40).data;let r=0,g=0,bl=0,w=0
+  for(let i=0;i<d.length;i+=4){
+   const mx=Math.max(d[i],d[i+1],d[i+2]),mn=Math.min(d[i],d[i+1],d[i+2])
+   if(d[i+3]<128||mx<70)continue
+   const wt=((mx-mn)/mx)**2;r+=d[i]*wt;g+=d[i+1]*wt;bl+=d[i+2]*wt;w+=wt
+  }
+  if(w>1){const k=255/Math.max(r/w,g/w,bl/w,1);layout.style.setProperty('--seed',[r,g,bl].map(v=>Math.round(Math.min(255,v/w*k*.85))).join(' '))}
+ }catch{}}
+ im.complete&&im.naturalWidth?run():im.addEventListener('load',run,{once:true})
+}
+function artEditor(){
+ const b=build(current()),k=artKey(b),a=state.art?.[k]||{}
+ modal(`<h2>Character art</h2><p>Use fan art you like for ${esc(b.c.name)}. Paste a direct image link and the artist's name. The credit shows on the portrait. Please don't use AI-generated art.</p>
+ <label class="picker"><span>Image link</span><input id="artUrl" type="url" placeholder="https://…" value="${esc(a.url||'')}"></label>
+ <label class="picker"><span>Artist</span><input id="artArtist" maxlength="40" placeholder="Name or handle" value="${esc(a.artist||'')}"></label>
+ <div class="applybar"><span id="editError"></span>${a.url?'<button id="artReset">Use official art</button>':''}<button class="blue" id="artSave">Save</button></div>`)
+ $('modal').onclick=e=>{
+  const id=e.target.closest('button')?.id
+  if(id==='artReset'){delete state.art[k];dialog.close();render()}
+  if(id!=='artSave')return
+  const url=$('artUrl').value.trim(),artist=$('artArtist').value.trim()
+  if(!/^https:\/\/\S+$/.test(url))return $('editError').textContent='Use an https image link.'
+  if(!artist)return $('editError').textContent='Add the artist so the art is credited.'
+  state.art??={};state.art[k]={url,artist};dialog.close();render()
+ }
+}
+async function toData(url){
+ const r=await fetch(url);if(!r.ok)throw Error('image')
+ const blob=await r.blob()
+ return new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result);f.readAsDataURL(blob)})
+}
+// Save the showcase card as a PNG: the live markup is drawn through an SVG foreignObject.
+async function exportCard(){
+ const node=document.querySelector('.layout');if(!node)return
+ $('notice').textContent='Preparing image…'
+ const css=await fetch('/style.css').then(r=>r.text())
+ const wrap=document.createElement('div')
+ wrap.className='exportwrap';wrap.style.width=node.offsetWidth+40+'px'
+ const clone=node.cloneNode(true);wrap.append(clone)
+ const ruler=document.querySelector('.ruler');if(ruler)wrap.append(ruler.cloneNode(true))
+ wrap.querySelectorAll('.artedit,.row,.picker,.roles,details').forEach(x=>x.remove())
+ await Promise.all([...wrap.querySelectorAll('img')].map(async im=>{
+  try{im.src=await toData(im.getAttribute('src'))}
+  catch{try{if(im.dataset.official)im.src=await toData(im.dataset.official);else im.remove()}catch{im.remove()}}
+ }))
+ const h=node.offsetHeight+(ruler?ruler.offsetHeight+10:0)+40,w=node.offsetWidth+40
+ const html=new XMLSerializer().serializeToString(wrap)
+ const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>${css.replace(/body::before[^}]*}|body::after[^}]*}/g,'')}</style>${html}</div></foreignObject></svg>`
+ const pic=new Image();pic.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
+ try{await pic.decode()}catch{$('notice').textContent='Could not draw the image.';return}
+ const cv=document.createElement('canvas');cv.width=w*2;cv.height=h*2
+ const x=cv.getContext('2d');x.scale(2,2);x.drawImage(pic,0,0)
+ const url=cv.toDataURL('image/png')
+ $('notice').textContent=''
+ const b=build(current())
+ modal('<h2>Showcase image</h2><img alt="Showcase preview" style="width:100%;border-radius:10px"><p><a download="BuildVerse-'+esc(b.c.name.replace(/\W+/g,'-'))+'.png">Download PNG</a></p>')
+ dialog.classList.add('wide')
+ $('modal').querySelector('img').src=url;$('modal').querySelector('a').href=url
 }
 const dialog=document.querySelector('dialog')
 // Gentle parallax on the splash art. Motion is skipped when reduced motion is preferred.
@@ -189,6 +286,8 @@ $('screen').onclick=e=>{
  if('scale'in d)return explain()
  if(d.mode){mode=d.mode;return render()}
  if(d.breakdown)return breakdown(d.breakdown)
+ if('art'in d)return artEditor()
+ if('card'in d)return exportCard().catch(e=>$('notice').textContent=e.message)
  if(d.profile)return activate(d.profile)
  if(d.char){selection[state.pid]=profiles[state.pid].chars[d.char].id;return render()}
  if(d.open){const [pid,id]=d.open.split(':');selection[pid]=id;return activate(pid)}

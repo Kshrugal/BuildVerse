@@ -2,11 +2,14 @@
 
 ## Showcase
 
-Pick a profile on the left of the top bar and a character from the roster next to it. The showcase has three parts:
+Pick a profile on the left of the top bar and a character from the roster next to it. The showcase follows the Fribbels card layout and is tinted with a color taken from the portrait:
 
-- **Artwork and weapon.** Official character art and the equipped weapon or light cone. Art comes from the game files mirrored by Enka.Network (Genshin splash art) and StarRailRes (Star Rail portraits). Neither game ships animated versions of these, so the static art gets a gentle float and follows the pointer slightly. Reduced motion in system settings turns this off.
-- **Stats and score.** In-game stats from the showcase, then the DPS benchmark card with your damage, the 100% reference, the team and the rotation.
+- **Portrait and weapon.** A tall portrait with the equipped weapon or light cone art below it. Art comes from the game files mirrored by Enka.Network (Genshin splash art) and StarRailRes (Star Rail portraits). Neither game ships animated versions of these, so the static art gets a gentle float and follows the pointer slightly. Reduced motion in system settings turns this off.
+- **Fan art.** Hover the portrait and click **Art** to use fan art instead: paste a direct image link and the artist's name. The credit shows on the portrait and in saved images. Please don't use AI-generated art. **Use official art** switches back.
+- **Stats and score.** Element, rarity, level and in-game stats, then the DPS benchmark with your damage, the 100% reference, the team and the rotation.
 - **Pieces.** Each artifact or relic with its main stat, substats, roll count (the › marks) and its grade. Genshin also shows how many rolls went into each stat.
+
+Under the card, the **DPS benchmark scale** shows where your build sits between 0% and 200%, with the grade thresholds Fribbels uses. **Save image** exports the card and scale as a PNG.
 
 Switch between **DPS benchmark** and **Substat grades** above the showcase. Substat grades shows the average piece score, your sets and the stat weights. Pick a weights preset or set your own with **Edit weights**.
 
