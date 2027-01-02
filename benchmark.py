@@ -2,7 +2,8 @@
 from collections import Counter
 from itertools import product
 from pathlib import Path
-import math,re
+from concurrent.futures import ThreadPoolExecutor
+import math,os,re
 
 root=Path(__file__).parent
 grade_file=root/'engines/fribbels/src/lib/scoring/dpsScore.ts'
@@ -161,16 +162,31 @@ def transfers(main,pieces):
                 candidate[i][dst]+=1
                 yield candidate
 
+# Seeded gcsim runs are deterministic, so independent candidates can run side by side
+# without changing any result. BUILDVERSE_GC_PARALLEL sets how many run at once.
+PARALLEL=max(1,int(os.environ.get('BUILDVERSE_GC_PARALLEL','2')))
+def parallel(f,items):
+    items=list(items)
+    if PARALLEL<2 or len(items)<2:return [f(x) for x in items]
+    with ThreadPoolExecutor(min(PARALLEL,len(items))) as pool:return list(pool.map(f,items))
 def evaluate(name,lines,element,run,actual,equipped):
     sets='\n'.join(x for x in lines if re.search(r'\badd\s+set',x))+'\n'
     main=main_choices('\n'.join(lines),element)
     def gear(m,p=()):
         return sets+stats_line(name,m,p)
     cache={}
+    def prefetch(texts):
+        todo=list(dict.fromkeys(t for t in texts if t not in cache))
+        for t,d in zip(todo,parallel(lambda t:run(t,96)['damage'],todo)):cache[t]=d
     def trial(text):
         if text not in cache:cache[text]=run(text,96)['damage']
         return cache[text]
+    def confirm(finalists,batch):
+        # Same pick as max(finalists,key=...): the first of the highest damage.
+        damage=parallel(lambda t:run(t,256,batch)['damage'],finalists)
+        return finalists[damage.index(max(damage))]
     def probe(text,rolls):
+        prefetch([text]+[text+f'{name} add stats {k}={high[k]*rolls:.7f};\n' for k in high])
         base=trial(text)
         return {k:max(0,trial(text+f'{name} add stats {k}={high[k]*rolls:.7f};\n')/base-1)
                 for k in high}
@@ -195,14 +211,16 @@ def evaluate(name,lines,element,run,actual,equipped):
             p=plan(m,w)
             candidates.append(p)
         unique={gear(m,p):p for p in candidates}
+        prefetch(unique)
         top=max(unique,key=trial)
         # Refine the winner with legal one-upgrade moves. Keep the original
         # finalist in the independent confirmation round to limit search noise.
         for p in transfers(m,unique[top]):
             unique.setdefault(gear(m,p),p)
+        prefetch(unique)
         finalists=sorted(unique,key=trial,reverse=True)[:3]
         if top not in finalists:finalists.append(top)
-        text=max(finalists,key=lambda t:run(t,256,6)['damage'])
+        text=confirm(finalists,6)
         return text,unique[text]
     secondary=max(['atk%','hp%','def%','em'],key=weights.get)
     for i,choices in [(2,['er',secondary]),(3,[secondary,'em']),(4,[secondary])]:
@@ -218,23 +236,26 @@ def evaluate(name,lines,element,run,actual,equipped):
         for _ in range(12):
             moves=list(reference_moves(m,rolls,useful))
             for r in moves:seen.setdefault(reference(m,r),r)
+            prefetch(reference(m,r) for r in [rolls,*moves])
             top=max([rolls,*moves],key=lambda r:trial(reference(m,r)))
             if top is rolls:break
             rolls=top
         finalists=sorted(seen,key=trial,reverse=True)[:3]
-        text=max(finalists,key=lambda t:run(t,256,5)['damage'])
+        text=confirm(finalists,5)
         return text,seen[text]
-    main=list(max(dict.fromkeys(map(tuple,variants)),key=merit))
+    candidates=list(dict.fromkeys(map(tuple,variants)))
+    prefetch(reference(m,heuristic_rolls(m,weights)) for m in candidates)
+    main=list(max(candidates,key=merit))
     # A second pass allows multiple simultaneous changes to the preset.
     for i,choices in [(2,[secondary,'er']), (3,[secondary,element+'%']), (4,['cr','cd',secondary])]:
-        main=max([main]+[main[:i]+[k]+main[i+1:] for k in choices],key=merit)
+        options=[main]+[main[:i]+[k]+main[i+1:] for k in choices]
+        prefetch(reference(m,heuristic_rolls(m,weights)) for m in options)
+        main=max(options,key=merit)
     normal,p1=search_reference(main)
     perfect,p2=best(main)
     # Grade artifacts with weights measured at the balanced 100% build.
     character_weights=auto_weights(probe(normal,4))
-    z=run(gear(main),1000,2)
-    b=run(normal,1000,3)
-    c=run(perfect,1000,4)
+    z,b,c=parallel(lambda job:run(*job),[(gear(main),1000,2),(normal,1000,3),(perfect,1000,4)])
     anchors=[x['damage'] for x in [z,b,c]]
     result=dict(autoWeights=character_weights,gains=gains,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
         mains=main,allocations=dict(benchmark=dict(p1),ceiling=p2),ratio=100*actual['damage']/b['damage'])

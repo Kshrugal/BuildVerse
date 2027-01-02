@@ -1,7 +1,16 @@
 let gameData
 const library=fetch('/catalog').then(r=>r.json()).then(data=>gameData=data)
+// Cloud Run answers 429 without Retry-After when its only instance is briefly busy; retry
+// those. The server's own rate limit sends Retry-After and is not retried.
+async function request(path,init){
+ for(let i=0;;i++){
+  const r=await fetch(path,init)
+  if(r.status!==429||r.headers.get('Retry-After')||i>=2)return r
+  await new Promise(ok=>setTimeout(ok,1500*(i+1)))
+ }
+}
 async function post(path,payload){
- const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+ const response=await request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
  const data=await response.json().catch(()=>({}))
  if(!response.ok)throw Error(data.error||'The server could not process the request.')
  if(data.error)throw Error(data.error)

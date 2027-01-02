@@ -34,7 +34,7 @@ async function load(e){
  const game=$('game').value,uid=$('uid').value,pid=game+uid
  $('load').disabled=true;$('notice').textContent='Loading public showcase…'
  try{
- const response=await fetch('/api/'+game+'/'+uid)
+ const response=await request('/api/'+game+'/'+uid)
  if(response.status===429)throw Error('Too many lookups. Wait a minute and try again.')
  if(!response.ok)throw Error('Could not load this UID. Check the game and UID, or retry when the profile service is available.')
  const p=await response.json()
