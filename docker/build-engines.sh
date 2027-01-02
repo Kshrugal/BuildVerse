@@ -53,3 +53,5 @@ node "$SRC/docker/runtime-modules.js" deps/node_modules "$OUT/engines/node_modul
 for d in ui/packages/ui/src/data pkg/shortcut scripts/golden/configs internal/characters; do
   mkdir -p "$OUT/engines/gcsource/$d" && cp -r gcsource/$d/. "$OUT/engines/gcsource/$d/"
 done
+
+cp fribbels/src/data/sample-save.json "$OUT/sample-save.json"

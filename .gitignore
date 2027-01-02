@@ -2,3 +2,6 @@
 __pycache__/
 engines/
 .DS_Store
+
+gha-creds-*.json
+.env*

@@ -7,3 +7,6 @@ engines
 node_modules
 docs
 *.command
+
+gha-creds-*.json
+.env*

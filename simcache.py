@@ -52,7 +52,7 @@ def _download(k):
 def _upload(k,body):
     url=f'https://storage.googleapis.com/upload/storage/v1/b/{bucket}/o?uploadType=media&name={urllib.parse.quote(_name(k),safe="")}'
     req=urllib.request.Request(url,body,{'Authorization':'Bearer '+_auth(),'Content-Type':'application/json'},method='POST')
-    with urllib.request.urlopen(req,timeout=10) as r:r.read()
+    with urllib.request.urlopen(req,timeout=4) as r:r.read()
 def get(k):
     if not bucket:return None
     try:
@@ -61,12 +61,8 @@ def get(k):
     except Exception:
         return None
 def put(k,result):
-    """Write in the background; a failed write only costs a future cache miss."""
-    if not bucket:return None
-    body=json.dumps(result,allow_nan=False).encode()
-    def send():
-        try:_upload(k,body)
-        except Exception:pass
-    thread=threading.Thread(target=send,daemon=True)
-    thread.start()
-    return thread
+    """Finish within the request while Cloud Run still allocates CPU."""
+    if not bucket:return
+    try:_upload(k,json.dumps(result,allow_nan=False).encode())
+    except Exception as err:
+        print('Simulation cache write failed',type(err).__name__,flush=True)

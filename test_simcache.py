@@ -35,11 +35,7 @@ class SimCacheTests(unittest.TestCase):
             return json.loads(store[k])
         def up(k,body):store[k]=body.decode()
         packed=json.dumps([{'id':'1014','seen':1},self.raw,None])
-        put=simcache.put
-        def wait(k,result):
-            thread=put(k,result)
-            if thread:thread.join(5)
-        with patch.object(simcache,'bucket','test-bucket'), patch.object(simcache,'_download',down), patch.object(simcache,'_upload',up), patch.object(simcache,'put',wait):
+        with patch.object(simcache,'bucket','test-bucket'), patch.object(simcache,'_download',down), patch.object(simcache,'_upload',up):
             first=server.simulate('hsr',packed,'default')
             self.assertEqual(len(store),1)
             stored=next(iter(store.values()))

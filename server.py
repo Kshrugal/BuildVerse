@@ -142,12 +142,15 @@ def simulate(game,packed,choice,role='dps'):
         return sims.get(key) or hit
     try:
         with engine_slots[game]:
+            # Another request may have completed this build while we queued.
+            hit=sims.get(key)
+            if hit is not None:return hit
             try:
                 out=combat.starrail(raw,choice,edit,role) if game=='hsr' else combat.gi(c,raw,choice,edit)
             except combat.Unsupported as e:out=dict(error=str(e))
             except subprocess.TimeoutExpired:return dict(error="Simulation timed out. Try another rotation.")
+            if 'error' not in out:sims.put(key,out)
     except Busy:return dict(error='The simulator is busy right now. Try again in a minute.')
-    sims.put(key,out)
     if 'error' not in out:simcache.put(key,out)
     return sims.get(key) or out
 def saved(game,uid):
@@ -194,7 +197,7 @@ def store(game,uid,result,file=False):
 def simulation(game,uid,cid,choice,edit=None,role='dps',session=None):
     if hosted and session:
         p=sessions.get(session)
-        if not p or p['game']!=game or p['uid']!=uid:return dict(error='This imported roster expired on the server. Import the file again.')
+        if not p or p['game']!=game or p['uid']!=uid:return dict(expired=True,error='This imported roster expired on the server. Import the file again.')
     else:p=read_account(game,uid) or profile(game,uid)
     c=next((x for x in p['chars'] if x['id']==cid),None)
     if not c:return dict(error='Character no longer in showcase. Refresh your UID.')

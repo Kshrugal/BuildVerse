@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 cd "$(dirname "$0")"
-python3 -m compileall -q -l .
+python3 -c 'import ast,pathlib; [ast.parse(f.read_text(),filename=str(f)) for f in pathlib.Path(".").glob("*.py")]'
 for script in public/*.js; do engines/bin/node --check "$script"; done
 engines/bin/node test.js
 for script in *.sh; do bash -n "$script"; done
