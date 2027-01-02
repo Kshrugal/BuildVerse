@@ -1,4 +1,4 @@
-import json, re, subprocess, tempfile, math, benchmark
+import json, re, subprocess, tempfile, shutil, math, benchmark
 from pathlib import Path
 from collections import Counter, defaultdict
 
@@ -64,7 +64,9 @@ for file in sorted((gc/'scripts/golden/configs').glob('*.txt')):
 for group in templates.values():group.sort()
 class Unsupported(Exception):pass
 def run_gc(text,name,batch=0):
-    with tempfile.TemporaryDirectory() as tmp:
+    # Each run gets its own private directory, so parallel sims never share files.
+    tmp=tempfile.mkdtemp(prefix='buildverse-gc-')
+    try:
         config=Path(tmp)/'rotation.txt'
         output=Path(tmp)/'out.json'
         config.write_text(text)
@@ -72,6 +74,7 @@ def run_gc(text,name,batch=0):
         if p.returncode or not output.exists():
             raise Unsupported('gcsim rejected the rotation. '+(p.stdout+p.stderr).decode(errors='replace')[:160])
         d=json.loads(output.read_bytes())
+    finally:shutil.rmtree(tmp,ignore_errors=True)
     s=d['statistics']
     i=next(i for i,c in enumerate(d['character_details']) if c['name']==name)
     stats=s['character_dps'][i]
