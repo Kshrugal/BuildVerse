@@ -29,22 +29,27 @@ class RankTests(unittest.TestCase):
         self.assertGreater(len(known),100)
         self.assertNotEqual(known['1001'],known['1014'])
 
-    def test_standard(self):
-        # KQM's five-star example totals, before set and weapon effects.
-        rolls=Counter(dict.fromkeys(bm.high,2))
-        rolls.update({'cr':8,'cd':10,'atk%':2})
-        text=bm.stats_line('unit',['hp','atk','er','pyro%','cd'],[rolls],False)
-        self.assertIn('atk%=0.1984000',text)
-        self.assertIn('cr=0.3310000',text)
-        self.assertIn('cd=1.4164000',text)
-        self.assertIn('em=39.6400000',text)
-        self.assertIn('er=0.6282000',text)
-        mains=['hp','atk','em','em','em']
-        counts=sum(bm.select_plan(mains,dict(bm.high,em=9999),False),Counter())
-        self.assertEqual(sum(counts.values()),40)
-        for k in bm.high:
-            self.assertGreaterEqual(counts[k],2)
-            self.assertLessEqual(counts[k]-2,2*(5-mains.count(k)))
+    def test_reference(self):
+        # Fribbels' 100% benchmark on five artifacts: 40 rolls, two locked in
+        # every substat, at most 5 per artifact without that main stat.
+        mains=['hp','atk','er','pyro%','cd']
+        self.assertEqual(bm.QUALITY,.8)
+        self.assertEqual(bm.roll_cap(mains,'cd'),20)
+        self.assertEqual(bm.roll_cap(mains,'cr'),25)
+        self.assertEqual(bm.effective_rolls(mains,'cr',10),10)
+        self.assertAlmostEqual(bm.effective_rolls(mains,'cr',26),10+16**.75)
+        self.assertAlmostEqual(bm.effective_rolls(mains,'cd',8),8)
+        self.assertAlmostEqual(bm.effective_rolls(mains,'cd',10),8+2**.75)
+        rolls=bm.heuristic_rolls(mains,dict(bm.high,em=9999))
+        self.assertEqual(sum(rolls.values()),bm.ROLL_GOAL)
+        self.assertEqual(rolls['em'],22)
+        self.assertTrue(all(rolls[k]>=2 for k in bm.high))
+        text=bm.reference_line('unit',mains,bm.free_rolls())
+        self.assertIn(f"cr={2*bm.QUALITY*.0389:.7f}",text)
+        self.assertIn(f"cd={.622+2*bm.QUALITY*.0777:.7f}",text)
+        for r in bm.reference_moves(mains,rolls,list(bm.high)):
+            self.assertEqual(sum(r.values()),bm.ROLL_GOAL)
+            self.assertTrue(all(r[k]>=2 and r[k]<=bm.roll_cap(mains,k) for k in bm.high))
 
     def test_bounds(self):
         def sim(x,sd=1):return dict(damage=x,n=1000,sd=sd)
@@ -75,17 +80,14 @@ class RankTests(unittest.TestCase):
 
     def test_legal_transfers(self):
         mains=['hp','atk','er','pyro%','cd']
-        for perfect in (True,False):
-            plan=bm.plan(mains,dict.fromkeys(bm.high,1),perfect)
-            moves=list(bm.transfers(mains,plan,perfect))
-            self.assertTrue(moves)
-            for cand in moves:
-                for a,b in zip(plan,cand):
-                    self.assertEqual(set(a),set(b))
-                    self.assertEqual(sum(a.values()),sum(b.values()))
-                    self.assertGreaterEqual(min(b.values()),1)
-                if not perfect:
-                    for k,v in sum(cand,Counter()).items():self.assertLessEqual(v,2+2*(5-mains.count(k)))
+        plan=bm.plan(mains,dict.fromkeys(bm.high,1))
+        moves=list(bm.transfers(mains,plan))
+        self.assertTrue(moves)
+        for cand in moves:
+            for a,b in zip(plan,cand):
+                self.assertEqual(set(a),set(b))
+                self.assertEqual(sum(a.values()),sum(b.values()))
+                self.assertGreaterEqual(min(b.values()),1)
 
     def test_tiers(self):
         for threshold,letter in [(95,'S+'),(100,'SS'),(130,'WTF'),(140,'WTF+'),(150,'AEON')]:
@@ -94,14 +96,11 @@ class RankTests(unittest.TestCase):
             self.assertEqual(bm.scale(dmg,30,50,70),score)
     def test_rolls(self):
         for mains in [('hp','atk','em','em','em'),('hp','atk','atk%','pyro%','cd')]:
-            for perfect in (True,False):
-                for seed in range(10):
-                    pieces=bm.plan(mains,bm.high,perfect,seed)
-                    for main,piece in zip(mains,pieces):
-                        self.assertEqual(len(piece),4)
-                        self.assertNotIn(main,piece)
-                        self.assertEqual(sum(piece.values()),9 if perfect else 8)
-                    if not perfect:self.assertTrue(all(n>=2 for n in sum(pieces,Counter()).values()))
+            pieces=bm.plan(mains,bm.high)
+            for main,piece in zip(mains,pieces):
+                self.assertEqual(len(piece),4)
+                self.assertNotIn(main,piece)
+                self.assertEqual(sum(piece.values()),9)
     def test_archive(self):
         with TemporaryDirectory() as d,patch.object(server,'cache',Path(d)):
             c,r=next(accounts.save_gi(good()))
