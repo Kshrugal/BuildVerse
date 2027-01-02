@@ -2,7 +2,7 @@
 from collections import Counter
 from itertools import product
 from pathlib import Path
-import math,random,re
+import math,re
 
 root=Path(__file__).parent
 grade_file=root/'engines/fribbels/src/lib/scoring/dpsScore.ts'
@@ -15,8 +15,17 @@ def scale(d,a,b,c):
     return 100*(d-a)/(b-a) if d<b else 100+100*(d-b)/(c-b)
 
 high={'hp':298.75,'hp%':.0583,'atk':19.45,'atk%':.0583,'def':23.15,'def%':.0729,'cr':.0389,'cd':.0777,'er':.0648,'em':23.31}
-# KQM Calculation Standard 3, five-star average rolls.
-average={'hp':253.94,'hp%':.0496,'atk':16.54,'atk%':.0496,'def':19.68,'def%':.062,'cr':.0331,'cd':.0662,'er':.0551,'em':19.82}
+# Fribbels' 100% benchmark (benchmarkScoringParams in simScoringUtils.ts),
+# mapped from six relics to five artifacts. Both games allow 9 rolls per piece.
+PIECES=5
+ROLL_GOAL=8*PIECES   # Fribbels: 48 of 54 rolls, 8 per relic
+FREE_ROLLS=2         # rolls locked into every substat
+CAP_PER_PIECE=5      # maxPerSub 30 = 5 per relic, less 5 per matching main stat
+DR_PER_PIECE=2       # diminishing returns past 12 rolls, less 2 per matching main stat
+# Fribbels rolls the benchmark at 80% of a maximum roll. Genshin uses the same
+# fraction. (Matching the ratio to an average roll instead, 0.8/0.9*0.85, scored
+# Genshin builds higher than Star Rail builds with similar relic grades.)
+QUALITY=.8
 mains={'hp':4780,'atk':311,'atk%':.466,'def%':.583,'hp%':.466,'em':186.5,'er':.518,'cr':.311,'cd':.622,'heal':.359,'phys%':.583,**{k+'%':.466 for k in 'cryo pyro hydro electro dendro geo anemo'.split()}}
 def main_choices(lines,element):
     total=Counter()
@@ -32,41 +41,68 @@ def main_choices(lines,element):
     if total['hp']<4600 or total['atk']<300:best=('atk%',element+'%','cr')
     return ['hp','atk',*best]
 
-def plan(main,weights,perfect,seed=0):
-    rng=random.Random(seed)
-    # Two starts of every type for 100%. Four distinct legal starts per piece.
-    if not perfect:
-        for _ in range(500):
-            pieces=[Counter() for k in main]
-            order=list(high)*2
-            rng.shuffle(order)
-            for stat in order:
-                opts=[i for i,m in enumerate(main) if m!=stat and len(pieces[i])<4 and not pieces[i][stat]]
-                if not opts:break
-                i=min(opts,key=lambda j:len(pieces[j])+rng.random())
-                pieces[i][stat]+=1
-            else:break
-        else:raise ValueError('No starting allocation')
-    else:
-        pieces=[Counter(sorted((k for k in high if k!=m),key=lambda k:-weights[k])[:4]) for m in main]
+def plan(main,weights):
+    """The 200% build: four distinct starting stats per piece and five maximum upgrades."""
+    pieces=[Counter(sorted((k for k in high if k!=m),key=lambda k:-weights[k])[:4]) for m in main]
     counts=sum(pieces,Counter())
-    for _ in range(5 if perfect else 4):
+    for _ in range(5):
         for i in sorted(range(5),key=lambda j:-max(weights[k] for k in pieces[j])):
             def gain(k):
                 return weights[k]/(1+counts[k]*(.085 if k in ('cr','cd') else .045))
-            # Two fixed starts plus up to two distributed rolls per eligible slot.
-            eligible=[k for k in pieces[i] if perfect or counts[k]<2+2*(5-main.count(k))]
-            k=max(eligible,key=gain)
+            k=max(pieces[i],key=gain)
             pieces[i][k]+=1
             counts[k]+=1
     return pieces
 
-def stats_line(name,main,pieces,perfect):
+def stats_line(name,main,pieces):
+    """Main stats plus maximum rolls in a legal artifact layout (the 200% build)."""
     values=Counter()
     for k in main:values[k]+=mains[k]
     for k,n in sum(pieces,Counter()).items():
-        values[k]+=n*(high if perfect else average)[k]
+        values[k]+=n*high[k]
     return name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in values.items())+';\n'
+
+def roll_cap(main,k):
+    return max(FREE_ROLLS,CAP_PER_PIECE*(PIECES-main.count(k)))
+
+def effective_rolls(main,k,n):
+    """Fribbels' dpsDiminishingReturns for one stat of the 100% benchmark."""
+    lower=DR_PER_PIECE*(PIECES-main.count(k))
+    if n<=lower:return n
+    excess=n-lower
+    return lower+excess**.75
+
+def free_rolls():
+    return Counter(dict.fromkeys(high,FREE_ROLLS))
+
+def reference_line(name,main,rolls):
+    """Main stats plus the 100% benchmark's substat rolls."""
+    values=Counter()
+    for k in main:values[k]+=mains[k]
+    for k,n in rolls.items():
+        values[k]+=QUALITY*high[k]*effective_rolls(main,k,n)
+    return name+' add stats '+' '.join(f'{k}={v:.7f}' for k,v in values.items())+';\n'
+
+def heuristic_rolls(main,weights):
+    """Place the rolls that are not locked by linear weights, as a starting point."""
+    rolls=free_rolls()
+    for _ in range(ROLL_GOAL-sum(rolls.values())):
+        def gain(k):
+            if rolls[k]>=roll_cap(main,k):return -1
+            return weights[k]*(effective_rolls(main,k,rolls[k]+1)-effective_rolls(main,k,rolls[k]))
+        rolls[max(high,key=gain)]+=1
+    return rolls
+
+def reference_moves(main,rolls,useful):
+    """Move one roll between stats without touching the locked rolls."""
+    for src,n in rolls.items():
+        if n<=FREE_ROLLS:continue
+        for dst in useful:
+            if dst==src or rolls[dst]>=roll_cap(main,dst):continue
+            candidate=rolls.copy()
+            candidate[src]-=1
+            candidate[dst]+=1
+            yield candidate
 
 weight_labels={'atk%':'ATK%','def%':'DEF%','hp%':'HP%','em':'Elemental Mastery',
                 'er':'Energy Recharge','cr':'CRIT Rate','cd':'CRIT DMG'}
@@ -98,15 +134,6 @@ def guard(result,reason=None):
         result['unranked']=reason
     return result
 
-def select_plan(main,weights,perfect,seed=0):
-    if perfect:return plan(main,weights,True,seed)
-    # A single random placement of the fixed rolls can strand upgrade slots.
-    # Compare placements cheaply before paying for combat simulations.
-    def merit(pieces):
-        counts=sum(pieces,Counter())
-        return sum(weights[k]*math.log1p(counts[k]*.05) for k in high)
-    return max((plan(main,weights,False,seed*16+i) for i in range(16)),key=merit)
-
 def score_bounds(actual,z,b,c):
     # Four two-sided normal intervals at 98.75% each. Bonferroni gives
     # approximately 95% simultaneous coverage, conditional on the search.
@@ -119,7 +146,7 @@ def score_bounds(actual,z,b,c):
     scores=[scale(d,*refs) for d in (lo,hi) for refs in product(a,m,t)]
     return min(scores),max(scores)
 
-def transfers(main,pieces,perfect):
+def transfers(main,pieces):
     """Move one upgrade between existing stats on a single piece."""
     counts=sum(pieces,Counter())
     seen=set()
@@ -128,7 +155,6 @@ def transfers(main,pieces,perfect):
             if n<=1:continue
             for dst in piece:
                 if src==dst or (src,dst) in seen:continue
-                if not perfect and counts[dst]>=2+2*(5-main.count(dst)):continue
                 seen.add((src,dst))
                 candidate=[p.copy() for p in pieces]
                 candidate[i][src]-=1
@@ -138,8 +164,8 @@ def transfers(main,pieces,perfect):
 def evaluate(name,lines,element,run,actual,equipped):
     sets='\n'.join(x for x in lines if re.search(r'\badd\s+set',x))+'\n'
     main=main_choices('\n'.join(lines),element)
-    def gear(m,p=(),perfect=False):
-        return sets+stats_line(name,m,p,perfect)
+    def gear(m,p=()):
+        return sets+stats_line(name,m,p)
     cache={}
     def trial(text):
         if text not in cache:cache[text]=run(text,96)['damage']
@@ -150,13 +176,15 @@ def evaluate(name,lines,element,run,actual,equipped):
                 for k in high}
     # The search is independent of the imported equipment. Gear advice instead
     # uses the imported set and stats, so capped CRIT and ER can lose value.
-    weights=probe(gear(main,[Counter({k:2 for k in high})]),6)
+    def reference(m,rolls):
+        return sets+reference_line(name,m,rolls)
+    weights=probe(reference(main,free_rolls()),6)
     gains=probe(equipped,3)
     # Search alternative main stats around the preset. Keep the chosen mains
     # fixed across the three anchors so the only change is the roll budget.
     primary=max(['atk%','hp%','def%','em','er'],key=weights.get)
     variants=[main,main[:2]+[primary]+main[3:],main[:4]+['cr'],main[:4]+['cd'],main[:3]+[element+'%']+main[4:]]
-    def best(m,perfect):
+    def best(m):
         candidates=[]
         for j in range(6):
             w=weights.copy()
@@ -164,29 +192,44 @@ def evaluate(name,lines,element,run,actual,equipped):
             w['cd']*=[1,1.4,.7,1,1,1.5][j]
             if j==3:w[primary]*=2
             if j==4:w['er']*=2
-            p=select_plan(m,w,perfect,j)
+            p=plan(m,w)
             candidates.append(p)
-        unique={gear(m,p,perfect):p for p in candidates}
+        unique={gear(m,p):p for p in candidates}
         top=max(unique,key=trial)
         # Refine the winner with legal one-upgrade moves. Keep the original
         # finalist in the independent confirmation round to limit search noise.
-        for p in transfers(m,unique[top],perfect):
-            unique.setdefault(gear(m,p,perfect),p)
+        for p in transfers(m,unique[top]):
+            unique.setdefault(gear(m,p),p)
         finalists=sorted(unique,key=trial,reverse=True)[:3]
         if top not in finalists:finalists.append(top)
-        text=max(finalists,key=lambda t:run(t,256,6 if perfect else 5)['damage'])
+        text=max(finalists,key=lambda t:run(t,256,6)['damage'])
         return text,unique[text]
     secondary=max(['atk%','hp%','def%','em'],key=weights.get)
     for i,choices in [(2,['er',secondary]),(3,[secondary,'em']),(4,[secondary])]:
         variants.extend(main[:i]+[v]+main[i+1:] for v in choices)
     def merit(m):
-        return trial(gear(m,select_plan(m,weights,False)))
+        return trial(reference(m,heuristic_rolls(m,weights)))
+    def search_reference(m):
+        # Local search on the simulated damage, one roll at a time, from the
+        # linear starting point. Fribbels searches its distributions the same way.
+        useful=[k for k in high if weights[k]>0] or list(high)
+        rolls=heuristic_rolls(m,weights)
+        seen={reference(m,rolls):rolls}
+        for _ in range(12):
+            moves=list(reference_moves(m,rolls,useful))
+            for r in moves:seen.setdefault(reference(m,r),r)
+            top=max([rolls,*moves],key=lambda r:trial(reference(m,r)))
+            if top is rolls:break
+            rolls=top
+        finalists=sorted(seen,key=trial,reverse=True)[:3]
+        text=max(finalists,key=lambda t:run(t,256,5)['damage'])
+        return text,seen[text]
     main=list(max(dict.fromkeys(map(tuple,variants)),key=merit))
     # A second pass allows multiple simultaneous changes to the preset.
     for i,choices in [(2,[secondary,'er']), (3,[secondary,element+'%']), (4,['cr','cd',secondary])]:
         main=max([main]+[main[:i]+[k]+main[i+1:] for k in choices],key=merit)
-    normal,p1=best(main,False)
-    perfect,p2=best(main,True)
+    normal,p1=search_reference(main)
+    perfect,p2=best(main)
     # Grade artifacts with weights measured at the balanced 100% build.
     character_weights=auto_weights(probe(normal,4))
     z=run(gear(main),1000,2)
@@ -194,7 +237,7 @@ def evaluate(name,lines,element,run,actual,equipped):
     c=run(perfect,1000,4)
     anchors=[x['damage'] for x in [z,b,c]]
     result=dict(autoWeights=character_weights,gains=gains,reference=b,zero=z,ceiling=c,baseline=anchors[0],benchmark=anchors[1],max=anchors[2],
-        mains=main,allocations=[p1,p2],ratio=100*actual['damage']/b['damage'])
+        mains=main,allocations=dict(benchmark=dict(p1),ceiling=p2),ratio=100*actual['damage']/b['damage'])
     bounds=score_bounds(actual,z,b,c)
     if not bounds:
         return dict(result,unranked='Reference damage overlaps or reverses. Choose a different rotation.')
