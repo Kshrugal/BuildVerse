@@ -249,8 +249,8 @@ def evaluate(name,lines,element,run,actual,equipped):
     reason=None
     warnings=sorted({k for x in (actual,z,b,c) for k,v in (x.get('warnings') or {}).items() if v})
     result['warnings']=warnings
-    if set(warnings)-{'swap_cd','skill_cd','dash_cd','burst_cd'}:
-        reason='Rotation warnings. Review the simulation details or switch presets.'
-    elif margin>10:
+    # Waits reported by gcsim apply to the build and all three references,
+    # which share one team and rotation, so they are shown as notes.
+    if margin>10:
         reason='Sampling uncertainty exceeds 10 points. Try another rotation.'
     return guard(dict(result,score=score,grade=grade(score),margin=margin),reason)

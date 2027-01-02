@@ -74,7 +74,7 @@ async function teamEditor(b){
  ${hsr?'':`<label class="level">Weapon level <input type="number" min="1" max="90" data-value="level" value="${r.level||90}"></label>`}
  <small>${!hsr&&i?(r.owned?'Account artifacts and talents':manual?'Sample build for this character':'Preset artifacts and talents'):i?'Fribbels teammate assumptions':'Imported gear'}${own?.talents?.length&&(!i||r.owned)?' · '+(hsr?'Traces ':'Talents ')+own.talents.join(' / '):''}</small></div>`
  }).join('')}
- ${hsr?'<p>Fribbels uses max-level characters, traces and light cones. Teammate relic stats follow its combat model.</p>':`<label class="manual"><input type="checkbox" id="manual" ${manual?'checked':''}> Custom 90-second rotation</label>${manual?`<p>Use 1 for the lead and 2–4 for teammates. Separate steps with semicolons. Adjust the sample sequence to suit this team. The script repeats against one level 100 target.</p><textarea id="actions" maxlength="500">${esc(script)}</textarea>`:'<p>Uses the selected gcsim rotation. Swapping characters starts a custom action sequence.</p>'}`}
+ ${hsr?'<p>Fribbels uses max-level characters, traces and light cones. Teammate relic stats follow its combat model.</p>':`<label class="manual"><input type="checkbox" id="manual" ${manual?'checked':''}> Custom 90-second rotation</label>${manual?`<p>Use 1 for the lead and 2–4 for teammates. Separate steps with semicolons. Adjust the sample sequence to suit this team. The script repeats against one level 100 target.</p><textarea id="actions" maxlength="500">${esc(script)}</textarea>`:'<p>Uses a gcsim preset written for these four characters. If none exists, a standard skill and burst loop is used. The build and all three references always share the same team and rotation.</p>'}`}
  ${!hsr&&manual&&compatibleRotation(s?.options,rows)?'<button id="useRotation">Simulate with matching preset rotation</button>':''}
  <div class="applybar"><span id="editError"></span><button class="blue" id="applyTeam">Simulate team</button></div>`
  }
@@ -90,7 +90,7 @@ async function teamEditor(b){
  const i=+el.closest('[data-row]').dataset.row,r=rows[i]
  r[k]=['unit','weapon'].includes(k)?el.value:+el.value
  if(k==='unit'){
- Object.assign(r,{rank:0,weapon:'',refine:1,owned:false,level:90});use(i);if(!hsr)manual=true
+ Object.assign(r,{rank:0,weapon:'',refine:1,owned:false,level:90});use(i)
  }
  if(k==='weapon'){
  const matching=owned.find(m=>m.unit===r.unit&&m.weapon===r.weapon)||owned.find(m=>m.weapon===r.weapon)
@@ -109,7 +109,6 @@ async function teamEditor(b){
  const match=el.id==='useRotation'?compatibleRotation(s?.options,rows):null
  if(rows.some(r=>!r.unit||!r.weapon))return $('editError').textContent='Fill all four slots.'
  if(new Set(rows.map(r=>r.unit.replace(/b1$/,''))).size!==4)return $('editError').textContent='Choose four distinct characters.'
- if(!hsr&&!manual&&rows.some((r,i)=>initial[i]?.unit!==r.unit))return $('editError').textContent='Choose a custom rotation for these teammates.'
  if(!hsr&&manual&&!match&&!script.trim())return $('editError').textContent='Add a rotation.'
  mode='dps';state.edits??={};state.teams??={}
  if(s?.choice)state.teams[b.key]=s.choice
