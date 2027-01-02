@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlsplit
 from collections import Counter
 from collections import OrderedDict
-import combat, accounts, benchmark
+import combat, accounts, benchmark, simcache
 
 root=Path(__file__).resolve().parent
 # Hosted mode (BUILDVERSE_HOSTED=1) serves the public web version: nothing a visitor
@@ -131,10 +131,15 @@ images=TTLCache(24*3600,600)
 slots=int(os.environ.get('BUILDVERSE_SIM_SLOTS','2'))
 engine_slots={game:EngineQueue(slots,3,180) if hosted else EngineQueue(2,10**6,None) for game in ('gi','hsr')}
 def simulate(game,packed,choice,role='dps'):
-    key=hashlib.sha256(json.dumps([game,packed,choice,role]).encode()).hexdigest()
+    c,raw,edit=json.loads(packed)
+    # Memory first, then the hosted Cloud Storage cache (off locally), then the engines.
+    key=simcache.key(game,c,raw,edit,choice,role)
     hit=sims.get(key)
     if hit is not None:return hit
-    c,raw,edit=json.loads(packed)
+    hit=simcache.get(key)
+    if hit is not None:
+        sims.put(key,hit)
+        return sims.get(key) or hit
     try:
         with engine_slots[game]:
             try:
@@ -143,6 +148,7 @@ def simulate(game,packed,choice,role='dps'):
             except subprocess.TimeoutExpired:return dict(error="Simulation timed out. Try another rotation.")
     except Busy:return dict(error='The simulator is busy right now. Try again in a minute.')
     sims.put(key,out)
+    if 'error' not in out:simcache.put(key,out)
     return sims.get(key) or out
 def saved(game,uid):
     return cache/f'{game}-{uid}.json'

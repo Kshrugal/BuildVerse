@@ -18,4 +18,4 @@ gcloud builds submit --project="$PROJECT" --region="$REGION" --config=cloudbuild
 gcloud run deploy buildverse --project="$PROJECT" --region="$REGION" --image="$IMAGE" \
   --service-account="buildverse-run@$PROJECT.iam.gserviceaccount.com" \
   --max-instances=1 --min-instances=0 --cpu=4 --memory=2Gi --timeout=300 --concurrency=20 \
-  --cpu-throttling --execution-environment=gen2 --set-env-vars=BUILDVERSE_HOSTED=1,BUILDVERSE_SIM_SLOTS=1,BUILDVERSE_GC_PARALLEL=2,GOMAXPROCS=1
+  --cpu-throttling --execution-environment=gen2 --set-env-vars=BUILDVERSE_HOSTED=1,BUILDVERSE_SIM_SLOTS=1,BUILDVERSE_GC_PARALLEL=2,GOMAXPROCS=1,BUILDVERSE_SIM_CACHE_BUCKET=$PROJECT-simcache

@@ -29,6 +29,8 @@ In hosted mode:
 - Each gcsim run gets its own temporary folder, and caches are keyed by the full request and hand out copies.
 - Per-IP rate limits, one engine run per game at a time on Cloud Run (a few more may wait), short-lived caches for Enka, Mihomo and sim results, gzip, security headers and generic error messages.
 
+Finished sim results are also kept in the Cloud Storage bucket `buildverse-kuzv74-simcache`, so a build someone already scored loads instantly, even after a cold start or a redeploy. Each object is named by a SHA-256 of the complete sim input (gear, weapon, talents, constellation, team, rotation, preset, role) plus a version salt made of `SCORING_VERSION`, the engine pins and hashes of the engines and scoring code. An object holds only the result, with no UID, name or session. Objects are deleted after 30 days, and any storage error just runs the sim. The cache is on only when `BUILDVERSE_SIM_CACHE_BUCKET` is set in hosted mode.
+
 To deploy by hand: `PROJECT=buildverse-kuzv74 ./cloudrun-deploy.sh` builds the image with Cloud Build and rolls it out with the limits above.
 
 To try hosted mode locally after `setup-engines.sh`: `BUILDVERSE_HOSTED=1 BUILDVERSE_ORIGINS=http://127.0.0.1:7860 python3 server.py`.
